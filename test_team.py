@@ -1,0 +1,62 @@
+import json, tempfile, shutil, unittest, threading
+from pathlib import Path
+from types import SimpleNamespace
+import team as t
+
+class Pipeline(unittest.TestCase):
+    def setUp(self):
+        old=t.ROOT,t.LOCAL
+        self.addCleanup(lambda: vars(t).update(ROOT=old[0],LOCAL=old[1]))
+        folder=tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        t.ROOT=Path(folder.name).resolve()/"noten"
+        t.LOCAL=t.ROOT/".local"
+        t.ROOT.mkdir()
+        for n in [".gitattributes",".gitignore","budget.json","memory/rules.json"]:
+            (t.ROOT/n).parent.mkdir(exist_ok=True)
+            shutil.copy(old[0]/n,t.ROOT/n)
+        t.git("init","-b","main")
+        t.git("config","user.name","Test")
+        t.git("config","user.email","test@localhost")
+        t.git("add",".")
+        t.git("commit","-m","Test")
+        t.setup()
+        self.c=t.db()
+        self.addCleanup(self.c.close)
+
+    def add(self,r,after=None):
+        return t.add(self.c,SimpleNamespace(role=r,goal="Test",read=[],after=after or [],
+                     out=[t.AREAS[r][0]+"/probe.md"]))
+
+    def test_parallel(self):
+        barrier=threading.Barrier(3)
+        def fake(r,p):
+            barrier.wait(timeout=15)
+            return {t.AREAS[r][0]+"/probe.md":r}
+        ids=[self.add(r) for r in t.ROLES]
+        follow=self.add("qa",ids)
+        self.assertFalse(t.ready(self.c,t.job(self.c,follow)))
+        t.dispatch(fake)
+        for i in ids: t.accept(self.c,i)
+        self.assertTrue(t.ready(self.c,t.job(self.c,follow)))
+        for r in t.ROLES:
+            self.assertEqual((t.ROOT/t.AREAS[r][0]/"probe.md").read_text().strip(),r)
+        t.worker(follow,lambda r,p:{"tests/regression/probe.md":"zweite Runde"})
+        t.accept(self.c,follow)
+
+    def test_invalid(self):
+        for name in ["../secret.md","apps/web/test.ts","docs/music/../x.md","docs/music/NUL.md"]:
+            with self.assertRaises(ValueError): t.validate(name,"dev")
+        i=self.add("dev")
+        with self.assertRaises(ValueError): t.worker(i,lambda r,p:{"apps/web/test.ts":"x"})
+        self.assertEqual(t.job(self.c,i)["state"],"blockiert")
+        self.assertEqual(t.git("status","--porcelain",cwd=t.tree("dev")),"")
+
+    def test_budget(self):
+        i=self.add("design")
+        with self.c:
+            for _ in range(4): self.c.execute("INSERT INTO calls VALUES(?,?,?)",("design",t.time.time(),i))
+        with self.assertRaisesRegex(ValueError,"Budget"): t.worker(i,lambda r,p:self.fail())
+        self.assertEqual(t.remaining(self.c,"design"),[0,14])
+
+if __name__=="__main__": unittest.main()

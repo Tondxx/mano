@@ -1,0 +1,1 @@
+{"all":["Keine privaten Daten in Testfällen."],"design":["Bedienung per Touch und lesbare Noten haben Vorrang. Fingersätze dürfen keine Notensymbole überdecken."],"dev":["Gleichzeitige Griffe und nacheinander gespielte Intervalle getrennt prüfen. Handgrenzen respektieren."],"qa":["Prüfe Grenzfälle und unterscheide reproduzierte Fehler von Vermutungen."]}

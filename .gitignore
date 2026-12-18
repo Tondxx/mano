@@ -1,0 +1,15 @@
+.local/
+.env*
+*.key
+*.pem
+*.pdf
+*.jpg
+*.jpeg
+*.png
+uploads/
+__pycache__/
+node_modules/
+.venv/
+.next/
+*.db*
+*.log
