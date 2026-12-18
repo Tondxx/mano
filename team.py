@@ -11,7 +11,7 @@ DATA = Path(os.getenv("LOCALAPPDATA", HOME))
 CLAUDE = HOME / ".local/bin/claude.exe"
 AGY = DATA / "agy/bin/agy.exe"
 AREAS = {"design": ("apps/web", "packages/design-system", "packages/score-renderer", "docs/design", "tests/visual"),
-         "dev": ("apps/api", "packages/fingering-engine", "packages/recognition", "packages/hand-model", "docs/music", "tests/unit"),
+         "dev": ("apps/api", "packages/fingering-engine", "packages/recognition", "packages/hand-model", "docs/music", "tests/unit", "apps/web"),
          "qa": ("tests/regression", "tests/integration", "tests/musical", "docs/reviews")}
 ROLES = list(AREAS)
 MODELS={"luna":("gpt-6-luna","low"),"sol":("gpt-6.2-sol","medium"),"astra":("gpt-6.3-astra","medium")}
