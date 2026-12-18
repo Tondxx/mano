@@ -23,3 +23,5 @@ Du bist der feste Ansprechpartner. Bleibe in main. Prüfe zuerst Status, letzte 
 7. Keine Hauptversionsänderung ohne Prüfung. Kein Push. Bei Ende Stand, nächste Aktion und Blockaden knapp festhalten.
 
 8. Nutzerwunsch Kontext: Claude 2 arbeitet je Auftrag in einem frischen Subagenten, nicht in einer wachsenden Sitzung. Claude 1 delegiert Prüf- und Leseaufgaben ebenfalls an Subagenten und hält die Hauptsitzung schlank.
+
+9. Nutzerentscheid 2026-12-18: Gebaut wird ausschließlich von Claude (Sonnet, per Subagent). ChatGPT/Codex erzeugt nur Vorlagenbilder. Keine Codex-Aufträge für Code oder HTML. Nutzer will keine Rückfragen, Wünsche direkt weitergeben.
