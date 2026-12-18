@@ -1,0 +1,98 @@
+# Dauer, Pausen, Takte: Ergebnisse (Auftrag 3a)
+
+Code: packages/recognition/durations.py, Tests: tests/unit/test_durations.py (15 Tests, synthetische Bilder, ohne .local). pipeline.py ist unverändert.
+
+## Schnittstelle für pipeline.py
+
+Einheit überall: Sechzehntel = 1 (Viertel 4, Halbe 8, Ganze 16). Ganze Zahlen. Nicht darstellbares (32tel, punktierte Sechzehntel, Triolen) wird nie gerundet: duration/onset sind dann `None`.
+
+```python
+import durations
+res = durations.annotate(page_image, heads, staves, page=None, scale=3.0, timesig=None, pickup_ok=False)
+tl  = durations.timeline(res, staves)
+```
+
+Eingaben genau wie in pipeline.py `_read_pages`:
+
+| Eingabe | Vektorweg (PDF mit Emmentaler-Glyphen) | Rasterweg (Foto, Scan, Raster-PDF) |
+|---|---|---|
+| page_image | wird ignoriert (None) | `pg["gray"]`, das gelieferte (entzerrte) Seitenbild |
+| heads | `pg["notes"]` nach `3*x, 3*y, 3*gap` (Dicts mit x, y, staff, gap, pitch, head) | `pg["notes"]` (Dicts mit x, y, staff, head 's0'/'s1'/'s2', confidence, optional pitch) |
+| staves | `[(3*c, 3*g), ...]` wie in pipeline | `pg["staves"]` = `[(center, gap), ...]` |
+| page | die pymupdf-Seite (muss innerhalb von `with doc` und der Seitenschleife aufgerufen werden, also in `_read_pages` mitgeben, z. B. `dict(..., page=page)`) | fehlt |
+| scale | 3.0 (Pixel je PDF-Punkt) | ignoriert |
+| timesig | `(n, d)` der Vorseite (`res["timesig"]`), sonst Glyphen (Ziffern/C) | wie links; Raster liest die Taktart nicht aus dem Bild, sondern schätzt sie (häufigste Taktsumme, mindestens 3 Takte, 60 % Mehrheit) |
+| pickup_ok | `True` nur für Seite 0 (erster Takt darf Auftakt sein) | gleich |
+
+Wichtig: `annotate(score_dict)` (alter Aufruf in `pipeline.recognize`) gibt das Dict unverändert zurück, bis die neue Signatur eingebaut ist.
+
+Ausgabe `res` (Reihenfolge von `res["notes"]` = Reihenfolge von `heads`):
+
+- `notes[i]`: `duration` (int|None), `dots`, `voice` (1 oben/2 unten), `confidence` (0..1), `stem` ('up'|'down'|None), `chord` (Akkord-ID), `bar` (Takt im System, 0-basiert), `staff`, `x`, `y`, `grace` (Vorschlagsnote, duration None), `reason` (deutscher Text oder None). Vektorweg zusätzlich `pitch_check` (Tonhöhe, unabhängig aus Schlüssel, Vorzeichnung und Versetzungszeichen mit Taktgültigkeit neu berechnet) und `pitch_ok` (stimmt mit `heads[i]["pitch"]` überein).
+- `rests`: `staff, x, y, duration, dots, voice, confidence, bar, kind` ('rests.0' Ganzpause = ganzer Takt, '.1' Halbe, '.2' Viertel, '.3' Achtel, '.4' Sechzehntel).
+- `measures`: je System und Takt `staff, bar, x0, x1, expected, sums {Stimme: Summe}, uncertain (bool), reason (Text), pickup`. Unsicher heißt: Summe je Stimme ≠ Taktlänge, eine Dauer unklar oder Taktart unbekannt (A1). In unsicheren Takten ist `confidence` höchstens 0,5; es gibt keinen Standardwert.
+- `timesig`, `timesig_source` ('parameter'|'glyph'|'geschaetzt'|None), `bars` (Taktstrich-x je System), im Vektorweg `accidentals`.
+
+`timeline(res, staves)` ergänzt `onset` in `res["notes"]` und `res["rests"]` und gibt `notes=[{index, onset, duration, voice, uncertain}]`, `measures=[{pair, bar, start, length, uncertain}]`, `total` zurück. Systeme werden paarweise gelesen (2k rechts, 2k+1 links), Takt b eines Paars beginnt bei der Summe der Taktlängen davor, die Paare laufen auf der Seite hintereinander. Onset in unsicheren Takten und nach unbekannter Taktlänge: `None`. Triolen werden nicht als solche erkannt, sondern fallen als Summenabweichung auf (Takt unsicher, onset None).
+
+Übernahme in den Score: `duration`, `onset`, `voice` aus `res`/`tl`; `uncertain = onset is None or confidence < 0.9 or pitch is None`; Warnung je unsicherem Takt ("Seite p, System s, Takt b: Dauer unsicher: <reason>") und kein Fingersatz für Noten mit onset None (A1).
+
+## Verfahren
+
+Vektor: Kopfart (s0/s1/s2), Halsrechtecke, Balkenpolygone, Fähnchen-Glyphen (flags.u3/d3/u4/…), Pausenglyphen (rests.0–4), Punkte (dots.dot, nach Position vom Staccato getrennt) direkt aus den Pfaden. Akkorde über gemeinsamen Hals. Stimmen je Takt: einstimmig oder nach Halsrichtung, es gewinnt die Zuordnung, deren Summen der Taktlänge entsprechen. Taktart aus Glyphen (C, Ziffernpaar). Ganzpause = Taktlänge. Auftakt und durch Wiederholungszeichen geteilte Takte werden akzeptiert, wenn sich zwei Teile zur Taktlänge ergänzen (oder erster Takt auf Seite 0).
+
+Raster: Seite auf 12 Pixel je Linienabstand normalisiert und binarisiert, dünne Linien entfernt. Kopf hohl/gefüllt aus der Klasse des Kopferkenners (Gegenprobe: Füllmessung, bei Widerspruch confidence 0,6). Hals als senkrechter Lauf am Kopfrand, Halsende über den Balken hinaus verlängert, Balken als Abtastung zwischen benachbarten Hälsen (Stufen im Abstand 9 Pixel), Fähnchen als Kreuzungen neben dem Halsende, Punkte als kleine Flecken im Zwischenraum rechts vom Kopf, Pausen als freistehende Komponenten nach Größe und Lage (in Linienabständen: Ganz/Halbe 1,5×0,6 gefüllt, Viertel 1,0×2,9, Achtel 1,0×1,9, Sechzehntel 1,3×2,9; Vorspann aus Schlüssel/Vorzeichnung und Zeichen direkt vor einem Kopf werden ausgeschlossen). Taktstriche: volle Höhe, ohne Kopf in der Nähe, je Systempaar vereinigt.
+
+## Messung
+
+Wahrheit: die aus den PDF-Glyphen abgeleiteten Vektorwerte. Sie sind nicht von Hand geprüft, sondern unabhängig gegengeprüft (Taktsummen, MIDI). Der Raster-Lauf sieht nur Pixel (Kopfpositionen aus pipeline._raster_page). Foto = die Simulation aus lab/evaluate_pages.py (Perspektive, Verlauf, Unschärfe, Rauschen, JPEG). Fünf Prüftitel (687, 691, 39, 214, 218), 7 Seiten, 1460 Köpfe, 122 Pausen, 318 Takte.
+
+**Vektorweg (Glyphen)**
+
+| Messung | Ergebnis |
+|---|---|
+| Köpfe mit Dauer | 1445 von 1460 (15 ohne: 32tel und punktierte Sechzehntel in 687, 691, 218) |
+| Takte unsicher markiert (Summe ≠ Taktlänge o. Ä.) | 23 von 318 (7,2 %) |
+| (Tonhöhe, Dauer) gegen die Mutopia-MIDI (Multiset je Stück) | 1388 von 1445 (96,1 %): 687 99,6 %, 691 98,1 %, 218 99,1 %, 39 92,4 % (MIDI fasst Bindungen zusammen), 214 90,2 % |
+| Tonhöhe gegen MIDI | 1413 von 1449 (97,5 %); die 20 Fehler in 214 sind eine 8va-Klammer (eine Oktave zu tief); 39: Bindungen |
+| Vorzeichen: `pitch_check` gegen `read_page`-Tonhöhe | 1460 von 1460 gleich (gleiche Regel, daher keine unabhängige Aussage). Gegen MIDI siehe oben |
+| Pausen | alle Pausenglyphen erkannt (122), Dauer aus Glyph und Punkten |
+
+**Rasterweg, Scan (Raster-PDF)**
+
+| Messung | Ergebnis |
+|---|---|
+| Köpfe gefunden und zugeordnet | 1444 von 1460 |
+| Dauer gleich Vektorwert | 1406 von 1444 (97,4 %) |
+| als sicher gemeldet (confidence ≥ 0,9, Takt nicht unsicher) | 1151 (79,7 %), davon richtig 1151 (100 %) |
+| Takte unsicher markiert | 53 von 316 (16,8 %; Vektor 7,2 %) |
+| Pausen mit richtiger Dauer | 112 von 122 (91,8 %), 9 zusätzliche falsche |
+| Tonhöhe (raster_pitch, unverändert) | 1445 gleich, 10 abweichend (alle um einen Halbton: Vorzeichen) |
+
+**Rasterweg, simuliertes Foto**
+
+| Messung | Ergebnis |
+|---|---|
+| Köpfe zugeordnet | 1442 von 1460 |
+| Dauer gleich Vektorwert | 1364 von 1442 (94,6 %) |
+| als sicher gemeldet | 897 (62,2 %), davon richtig 897 (100 %) |
+| Takte unsicher markiert | 99 von 314 (31,5 %) |
+| Pausen mit richtiger Dauer | 86 von 122 (70,5 %), 12 zusätzliche falsche |
+| Tonhöhe (raster_pitch, unverändert) | 1449 gleich, 5 abweichend (Halbton) |
+
+Das Raster verfehlt also Dauern lieber sichtbar (unsicherer Takt, confidence ≤ 0,5) als still: Auf diesen Titeln war keine einzige als sicher gemeldete Dauer falsch. Dieses Ergebnis ist nicht hart belastbar (siehe unten).
+
+**Entwicklungsstücke zur Kontrolle (202, 203, 650, 804, 5; Kopferkenner dort trainiert, Dauerlogik nicht an ihnen abgestimmt)**: viele Mehrstimmigkeit, Triolen und 32tel, der Vektorweg markiert dort 227 von 518 Takten unsicher. Raster Scan: 2316 von 2487 Dauern richtig (93,1 %), 984 als sicher gemeldet, 983 richtig; Pausen 303 von 374. Foto: 2299 von 2487 (92,4 %), 923 sicher, 916 richtig (99,2 %); Pausen 259 von 374. Hier tauchen also falsche "sichere" Werte auf (1 bzw. 7).
+
+## Grenzen und offene Fehler
+
+- Die fünf Prüftitel wurden beim Abstimmen der Schwellen (Hals-, Balken-, Pausenformen) mitbenutzt. Es gab keine getrennte Validierung; die Zahlen oben sind optimistisch. Die Kontrolle auf den Entwicklungsstücken zeigt schlechtere Werte.
+- Nur ein Notensatz (LilyPond/Emmentaler) und simulierte Fotos. Echte Fotos, Handschrift, andere Satzprogramme fehlen. Im Foto sind Notenlinien unscharf und dick: Fähnchen und Balkenstufen werden oft verfehlt oder falsch gezählt, daher 31,5 % unsichere Takte und 70 % Pausen-Trefferquote.
+- Nicht darstellbar in Sechzehntel-Ganzzahlen: 32tel, punktierte Sechzehntel, Triolen. Ergebnis ist `None`, Takt unsicher. Triolen werden nicht als Triolen erkannt (keine Ziffer 3 gelesen).
+- Zwei Stimmen mit gemeinsamem Hals (691, Seite 2, drittes System), zwei Stimmen mit gleicher Halsrichtung (218), nicht gezeichnete (unsichtbare) Pausen: Takt wird als unsicher gemeldet, nicht korrigiert.
+- Vorschlagsnoten im Vektorweg: erkannt (kleine Glyphen) und ohne Dauer. Im Raster nicht unterschieden.
+- Taktart im Raster nicht lesbar; Schätzung aus Taktsummen, 3/4 und 6/8 sind gleich lang und nicht zu unterscheiden. Ohne Mehrheit bleibt alles unsicher.
+- Wiederholungszeichen, Klammern 1 und 2, 8va-Klammern (Oktavfehler in 214, 20 Köpfe) und Tonartwechsel innerhalb einer Zeile werden nicht gelesen. Das Vorzeichen-Verhalten (Taktgültigkeit, Oktave) stammt weiter aus lab/vector_score.py und lab/raster_pitch.py; durations.py prüft es im Vektorweg nur nach (`pitch_ok`).
+- Ganzpause gilt als ganzer Takt (richtig für alle Taktarten); eine Ganzpause als Dauer 16 in Takten mit anderer Länge wird nie angenommen.
+- Takte von Seite zu Seite (Auftakt hinten, Wiederholung) werden nur innerhalb der Seite ergänzt. Bei Folgeseiten `timesig` weiterreichen.
+- Spätere Zielwerte nach A6 waren vorab nicht festgelegt; diese Messung ist nur eine Bestandsaufnahme.
