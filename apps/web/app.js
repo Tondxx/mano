@@ -103,17 +103,117 @@
         '<span class="lift"><span class="thumb-shadow" aria-hidden="true"></span>' +
         '<span class="thumb' + (p.coverOk ? ' has-cover' : '') + '" style="--spine:' + p.spine + '">' + inner + '</span></span>' +
         '<span class="meta"><span><span class="meta-t">' + esc(p.title) + '</span><span class="meta-c">' + esc(p.comp) + '</span></span></span></button>';
-      var more = document.createElement('button');
-      more.type = 'button'; more.className = 'more';
-      more.setAttribute('aria-label', 'Weitere Aktionen für ' + p.title);
-      more.innerHTML = '<svg class="ic"><use href="#i-dots"/></svg>';
-      more.addEventListener('click', function () { showToast('Weitere Aktionen kommen in der nächsten Version'); });
-      li.appendChild(more);
+      if (p.real) {
+        var more = document.createElement('button');
+        more.type = 'button'; more.className = 'more';
+        more.setAttribute('aria-label', 'Weitere Aktionen für ' + p.title);
+        more.setAttribute('aria-haspopup', 'menu');
+        more.innerHTML = '<svg class="ic"><use href="#i-dots"/></svg>';
+        more.addEventListener('click', function (e) { e.stopPropagation(); if (!menuEl.hidden && menuPiece === p) closeMenu(); else openMenu(p, more); });
+        li.appendChild(more);
+      }
       cards.appendChild(li);
     });
     $('#empty').hidden = n > 0;
   }
   renderCards('', true);
+
+  /* ---------- Zuletzt geöffnet ---------- */
+  var LAST_KEY = 'mano.zuletzt';
+  function readLast() {
+    try { var v = JSON.parse(localStorage.getItem(LAST_KEY)); return v && v.id ? v : null; } catch (e) { return null; }
+  }
+  function writeLast(v) {
+    try { if (v) localStorage.setItem(LAST_KEY, JSON.stringify(v)); else localStorage.removeItem(LAST_KEY); } catch (e) { /* ohne Speicher weiter */ }
+  }
+  function remember() {
+    if (!cur) return;
+    writeLast({ id: cur.score.id, page: cur.page });
+  }
+  /* gemerktes Stück, falls es noch in der Bibliothek liegt */
+  function lastInfo() {
+    var l = readLast(), p;
+    if (!l) return null;
+    for (var i = 0; i < realPieces.length; i++) if (realPieces[i].id === l.id) p = realPieces[i];
+    if (!p) return null;
+    return { id: p.id, page: Math.max(0, Math.min((p.count || 1) - 1, l.page | 0)), piece: p };
+  }
+  function updateBanner() {
+    var info = apiOK ? lastInfo() : null, b = $('.banner');
+    var prev = $('#banner-prev'), btn = $('.banner .btn');
+    if (info) {
+      $('.banner h2').textContent = info.piece.title;
+      $('.banner-sub').textContent = 'Seite ' + (info.page + 1) + ' von ' + (info.piece.count || 1);
+      btn.dataset.open = 'last';
+      prev.src = '/api/pages/' + encodeURIComponent(info.id) + '/' + info.page + '.png';
+      prev.hidden = false; b.classList.add('has-prev');
+    } else {
+      $('.banner h2').textContent = 'Morgenlied';
+      $('.banner-sub').textContent = 'Seite 1 von 3';
+      btn.dataset.open = 'morgenlied';
+      prev.hidden = true; prev.removeAttribute('src'); b.classList.remove('has-prev');
+    }
+  }
+
+  /* ---------- Stück-Menü: Umbenennen, Löschen ---------- */
+  var menuEl = $('#piece-menu'), menuPiece = null, menuBtn = null;
+  function closeMenu() { menuEl.hidden = true; menuPiece = null; }
+  function openMenu(p, btn) {
+    menuPiece = p; menuBtn = btn; menuEl.hidden = false;
+    var r = btn.getBoundingClientRect(), w = menuEl.offsetWidth, h = menuEl.offsetHeight;
+    menuEl.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + 'px';
+    menuEl.style.top = Math.max(8, Math.min(window.innerHeight - h - 8, r.bottom + 4)) + 'px';
+    $('button', menuEl).focus();
+  }
+  document.addEventListener('click', function (e) {
+    if (!menuEl.hidden && !e.target.closest('#piece-menu') && !e.target.closest('.more')) closeMenu();
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !menuEl.hidden) { var b = menuBtn; closeMenu(); if (b) b.focus(); } });
+  $('#menu-rename').addEventListener('click', function () {
+    var p = menuPiece; closeMenu(); if (!p) return;
+    renameCtx = p; $('#rn-input').value = p.title; $('#rn-err').textContent = '';
+    openModal($('#m-rename'), '#rn-input');
+    $('#rn-input').select();
+  });
+  $('#menu-delete').addEventListener('click', function () {
+    var p = menuPiece; closeMenu(); if (!p) return;
+    deleteCtx = p; $('#dl-name').textContent = p.title;
+    openModal($('#m-delete'), '#dl-cancel');
+  });
+  var renameCtx = null, deleteCtx = null;
+  function doRename() {
+    var p = renameCtx, v = $('#rn-input').value.trim(), ok = $('#rn-ok');
+    if (!p) return;
+    if (!v || v.length > 80) { $('#rn-err').textContent = 'Bitte gib einen Namen mit 1 bis 80 Zeichen ein.'; return; }
+    ok.disabled = true;
+    fetch('/api/scores/' + encodeURIComponent(p.id), {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: v })
+    }).then(jsonOf).then(function () {
+      ok.disabled = false; closeModal($('#m-rename'));
+      if (cur && cur.score.id === p.id) { cur.score.title = v; $('.reader-title').textContent = v; }
+      showToast('Der Name wurde geändert.');
+      refreshScores();
+    }).catch(function (e) {
+      ok.disabled = false;
+      $('#rn-err').textContent = e && e.server ? e.message : 'Umbenennen hat nicht geklappt. Bitte versuche es noch einmal.';
+    });
+  }
+  $('#rn-ok').addEventListener('click', doRename);
+  $('#rn-input').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); doRename(); } });
+  $('#dl-ok').addEventListener('click', function () {
+    var p = deleteCtx, ok = $('#dl-ok');
+    if (!p) return;
+    ok.disabled = true;
+    fetch('/api/scores/' + encodeURIComponent(p.id), { method: 'DELETE' }).then(jsonOf).then(function () {
+      ok.disabled = false; closeModal($('#m-delete'));
+      var l = readLast(); if (l && l.id === p.id) writeLast(null);
+      showToast('Das Stück wurde gelöscht.');
+      refreshScores();
+    }).catch(function (e) {
+      ok.disabled = false; closeModal($('#m-delete'));
+      showToast(e && e.server ? e.message : 'Löschen hat nicht geklappt. Bitte versuche es noch einmal.');
+    });
+  });
 
   /* Gespeicherte Stücke vom Server holen (ohne Server bleibt es bei den Beispielen) */
   function jsonOf(r) {
@@ -121,7 +221,7 @@
       var j = null, err;
       try { j = JSON.parse(t); } catch (e) { j = null; }
       if (!r.ok || !j || j.error) {
-        err = new Error((j && j.error) || 'Der Server hat nicht geantwortet.');
+        err = new Error((j && j.error) || 'Mano hat nicht geantwortet. Bitte versuche es noch einmal.');
         err.server = true; throw err;
       }
       return j;
@@ -134,12 +234,12 @@
       realPieces = (Array.isArray(list) ? list : []).map(function (it, i) {
         return {
           id: it.id, real: true, title: it.title || 'Ohne Titel',
-          comp: it.pages === 1 ? '1 Seite' : (it.pages || 0) + ' Seiten',
+          count: it.pages || 1, comp: it.pages === 1 ? '1 Seite' : (it.pages || 0) + ' Seiten',
           spine: SPINES[i % SPINES.length], img: '/api/pages/' + encodeURIComponent(it.id) + '/0.png'
         };
       });
-      renderCards($('#search').value, false);
-    }).catch(function () { apiOK = false; });
+      renderCards($('#search').value, false); updateBanner();
+    }).catch(function () { apiOK = false; updateBanner(); });
   }
   refreshScores();
   $('#search').addEventListener('input', function (e) { renderCards(e.target.value, false); });
@@ -177,7 +277,7 @@
     opts = opts || {};
     if (where === 'library') {
       lib.hidden = false; rd.hidden = true;
-      refreshScores();
+      updateBanner(); refreshScores();
       renderCards($('#search').value, true);
       replayEnter();
     } else {
@@ -428,6 +528,7 @@
     }
     if (t.dataset.go) { e.preventDefault(); if (t.dataset.go === 'library' && lib.hidden) go('library'); return; }
     if (t.dataset.open === 'morgenlied') { openDemo(); openReader(t.closest('.banner') || $('.thumb', t)); }
+    else if (t.dataset.open === 'last' && lastInfo()) openScore(lastInfo().id, lastInfo().page, t.closest('.banner'));
     else if (realPieces.some(function (p) { return p.id === t.dataset.open; })) openScore(t.dataset.open);
     else showToast('Dieses Beispielstück ist noch nicht verfügbar');
   });
@@ -442,7 +543,7 @@
   function setPage(n) {
     page = Math.max(1, Math.min(total, n));
     setPager(page, total);
-    if (page !== 1) showToast('In diesem Prototyp ist nur Seite 1 verfügbar');
+    if (page !== 1) showToast('In diesem Beispiel gibt es nur Seite 1.');
     if (page !== 1) setTimeout(function () { setPage(1); }, 0);
   }
   function gotoReal(i) {
@@ -451,7 +552,7 @@
     i = Math.max(0, Math.min(n - 1, i));
     if (i === cur.page) return;
     cur.page = i;
-    renderPage(); setPager(i + 1, n);
+    renderPage(); setPager(i + 1, n); remember();
     $('#sheet-wrap').scrollTop = 0;
   }
   $('#prev').addEventListener('click', function () { if (realMode) gotoReal(cur.page - 1); else setPage(page - 1); });
@@ -581,7 +682,7 @@
       lab.textContent = 'Neu berechnen';
       recalc.classList.remove('busy'); recalc.removeAttribute('aria-busy'); sheet.classList.remove('calc');
       busy = false;
-      showToast('Fingersätze aktualisiert (Beispieldaten)');
+      showToast('Fingersätze aktualisiert (Beispiel)');
     }, 2800);
   });
 
@@ -597,6 +698,7 @@
     body.classList.toggle('real', on);
     $('#real-page').hidden = !on;
     $('#notes-info').hidden = !on;
+    $('#legend').hidden = !on;
     if (!on) cur = null;
   }
   function openDemo() {
@@ -605,19 +707,22 @@
     $('.sheet').setAttribute('aria-label', 'Notenblatt Morgenlied');
     page = 1; total = 3; setPager(1, 3);
   }
-  function loadScore(sc) {
+  function loadScore(sc, startPage) {
     sc.pages = sc.pages || [];
-    cur = { score: sc, page: 0, fing: null, fmode: '', seq: 0 };
+    var sp = Math.max(0, Math.min(Math.max(0, sc.pages.length - 1), startPage | 0));
+    cur = { score: sc, page: sp, fing: null, fmode: '', seq: 0 };
+    remember();
     setRealUI(true);
     $('.reader-title').textContent = sc.title || 'Ohne Titel';
     $('.sheet').setAttribute('aria-label', 'Notenblatt ' + (sc.title || ''));
-    setPager(1, Math.max(1, sc.pages.length));
+    setPager(sp + 1, Math.max(1, sc.pages.length));
     renderPage();
     loadFingering();
   }
-  function openScore(id) {
+  function openScore(id, startPage, src) {
     fetch('/api/scores/' + encodeURIComponent(id)).then(jsonOf).then(function (sc) {
-      loadScore(sc); go('reader');
+      loadScore(sc, startPage);
+      if (src) openReader(src); else go('reader');
     }).catch(function (e) {
       showToast(e && e.server ? e.message : 'Das Stück konnte nicht geöffnet werden.');
     });
@@ -653,30 +758,48 @@
     return out;
   }
 
+  /* Fingerziffern: eigene Farbe, relativ zum Linienabstand, R über dem System, L darunter, Akkorde gestapelt */
+  function buildFingers(pg, fng, svg, on) {
+    var out = [], placedBy = {};
+    clusters(pg).forEach(function (cl) {
+      var u = cl.u, fs = u * 2.6, st = cl.st, last = cl.notes.length - 1;
+      var items = cl.notes.filter(function (n) { return fng[n.id] && fng[n.id].finger != null; });
+      if (!items.length) return;
+      var topY = st ? st.top : cl.notes[0].y - 2 * u, botY = st ? st.bottom : cl.notes[last].y + 2 * u;
+      var isL = cl.hand === 'L', base, k;
+      /* Ausweichen nur innerhalb desselben Systems */
+      var placed = placedBy[st ? st.index : 'x'] = placedBy[st ? st.index : 'x'] || [];
+      if (isL) base = Math.max(cl.notes[last].y + u * 1.5, botY + u * 0.8) + fs * 0.75;
+      else base = Math.min(cl.notes[0].y - u * 1.5, topY - u * 0.8);
+      items.forEach(function (n, i) {
+        var yb = isL ? base + i * fs * 1.05 : base - (items.length - 1 - i) * fs * 1.05;
+        var x = cl.x, tries = 0, hit;
+        function overlaps() {
+          return placed.some(function (r) { return x - fs * .4 < r.x1 && x + fs * .4 > r.x0 && yb - fs * .8 < r.y1 && yb + fs * .05 > r.y0; });
+        }
+        while (overlaps() && tries++ < 8) yb += isL ? fs * 1.05 : -fs * 1.05;
+        placed.push({ x0: x - fs * .4, x1: x + fs * .4, y0: yb - fs * .8, y1: yb + fs * .05 });
+        var g = document.createElementNS(NS, 'g'), t = document.createElementNS(NS, 'text');
+        g.setAttribute('class', 'fing' + (on ? ' on' : ''));
+        g.setAttribute('data-note', n.id); g.setAttribute('data-staff', String(n.staff));
+        t.setAttribute('x', x.toFixed(1)); t.setAttribute('y', yb.toFixed(1));
+        t.setAttribute('font-size', fs.toFixed(1));
+        t.setAttribute('stroke-width', (fs * 0.32).toFixed(1));
+        t.textContent = String(fng[n.id].finger);
+        g.appendChild(t); svg.appendChild(g);
+        out.push({ el: g, hand: isL ? 'l' : 'r', x: x });
+      });
+    });
+    return out;
+  }
+
   var fingEls = [];
   function renderOverlay() {
     var svg = $('#real-svg'), pg = cur && cur.score.pages[cur.page];
     svg.innerHTML = ''; fingEls = [];
     if (!pg) { renderMarks(); return; }
     svg.setAttribute('viewBox', '0 0 ' + pg.width + ' ' + pg.height);
-    var fng = cur.fing || {};
-    clusters(pg).forEach(function (cl) {
-      var fs = Math.max(cl.u * 2.4, pg.width / 60), top = cl.notes[0], bot = cl.notes[cl.notes.length - 1];
-      cl.notes.forEach(function (n) {
-        var f = fng[n.id];
-        if (!f || f.finger == null) return;
-        var main = cl.hand === 'L' ? n === bot : n === top, x = n.x, y;
-        if (main) y = cl.hand === 'L' ? n.y + cl.u * 1.35 + fs * .72 : n.y - cl.u * 1.35;
-        else { x = n.x - cl.u * 2.1; y = n.y + fs * .35; }
-        var g = document.createElementNS(NS, 'g'), t = document.createElementNS(NS, 'text');
-        g.setAttribute('class', 'fing');
-        t.setAttribute('x', x.toFixed(1)); t.setAttribute('y', y.toFixed(1));
-        t.setAttribute('font-size', fs.toFixed(1));
-        t.textContent = String(f.finger);
-        g.appendChild(t); svg.appendChild(g);
-        fingEls.push({ el: g, hand: cl.hand === 'L' ? 'l' : 'r', x: x });
-      });
-    });
+    fingEls = buildFingers(pg, cur.fing || {}, svg, false);
     fingEls.sort(function (a, b) { return a.x - b.x; });
     renderMarks();
   }
@@ -791,6 +914,45 @@
     if (cur && (!cur.fing || (mode !== 'aus' && cur.fmode !== want))) loadFingering(); else applyReal(false);
   }
 
+
+  /* ---------- Drucken: alle Seiten mit den sichtbaren Fingerziffern ---------- */
+  var printBusy = false;
+  $('#print').addEventListener('click', function () {
+    if (!realMode || !cur) { showToast('Drucken geht bei deinen eigenen Noten. Das Beispiel ist nur zum Ansehen.'); return; }
+    if (printBusy) return;
+    printBusy = true;
+    var c = cur, pre = Promise.resolve();
+    if (mode !== 'aus' && !c.fing) pre = loadFingering();
+    pre.then(function () {
+      if (mode !== 'aus' && !c.fing) throw new Error('Fingersätze fehlen');
+      var area = $('#print-area'), waits = [];
+      area.innerHTML = '';
+      c.score.pages.forEach(function (pg) {
+        var wrap = document.createElement('div'), im = new Image(), svg = document.createElementNS(NS, 'svg');
+        wrap.className = 'print-page';
+        wrap.style.setProperty('--ar', (pg.width / pg.height).toFixed(5));
+        im.alt = ''; im.className = 'real-img';
+        waits.push(new Promise(function (res) { im.onload = im.onerror = res; }));
+        im.src = pg.image;
+        svg.setAttribute('class', 'real-svg'); svg.setAttribute('viewBox', '0 0 ' + pg.width + ' ' + pg.height);
+        svg.setAttribute('aria-hidden', 'true');
+        if (mode !== 'aus') {
+          buildFingers(pg, c.fing || {}, svg, true).forEach(function (f) { if (!handOn[f.hand]) f.el.remove(); });
+        }
+        wrap.appendChild(im); wrap.appendChild(svg); area.appendChild(wrap);
+      });
+      return Promise.all(waits);
+    }).then(function () {
+      body.classList.add('printing');
+      printBusy = false;
+      setTimeout(function () { window.print(); }, 50);
+    }).catch(function () {
+      printBusy = false;
+      showToast('Drucken hat nicht geklappt. Bitte versuche es noch einmal.');
+    });
+  });
+  window.addEventListener('afterprint', function () { body.classList.remove('printing'); $('#print-area').innerHTML = ''; });
+
   /* ---------- Foto-/PDF-Ablauf (Demonstration mit Beispieldaten) ---------- */
   var flowEl = $('#flow'), stage = $('#stage'), finder = $('#finder'), photo = $('#photo');
   var flowT = [], flowKind = 'foto', flowStep = 0, flowFocus = null;
@@ -902,7 +1064,7 @@
   /* Datei wählen / Foto aufnehmen -> Erkennung auf dem Server */
   function readJsonErr(e) {
     if (e && e.server) return e.message;
-    return 'Der Notenserver ist gerade nicht erreichbar. Ist das iPad im richtigen WLAN?';
+    return 'Mano erreicht den Notenspeicher gerade nicht. Ist das iPad im richtigen WLAN?';
   }
   function startUpload(file) {
     if (!file) return;
