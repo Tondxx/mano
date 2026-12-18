@@ -149,6 +149,20 @@ class ChordTests(unittest.TestCase):
 
 
 class MinimalModeTests(unittest.TestCase):
+    def test_change_into_and_out_of_chord_is_visible(self):
+        events = [[60], [62], [64,67], [65,69], [67]]
+        for hand in ('R','L'):
+            full = suggest(events, hand, **KW)
+            mini = suggest(events, hand, mode='minimal', **KW)
+            for i in (2,4):
+                self.assertEqual(full[i], mini[i])
+
+    def test_isolated_c_major_reference(self):
+        for hand, expected in [('R', [1,2,3,1,2,3,4,5]), ('L', [5,4,3,2,1,3,2,1])]:
+            for step in (1, -1):
+                with self.subTest(hand=hand, step=step):
+                    self.assertEqual(flat(suggest(C_MAJOR_UP[::step], hand, **KW)), expected[::step])
+
     def test_minimal_never_changes_choice(self):
         full = suggest(C_MAJOR_UP, 'R', **KW)
         mini = suggest(C_MAJOR_UP, 'R', mode='minimal', **KW)

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Klavier · Fingersätze vergleichen</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1080px;padding:4vw 4vw 60px;background:#f7f4ed;color:#173c36;font:16px/1.5 system-ui}
+header{color:#915837;letter-spacing:.16em;font-size:12px;font-weight:650}
+h1,h2{font:normal clamp(32px,5vw,56px)/1.1 Georgia,serif;margin:16px 0}
+h2{font-size:24px;margin:0}
+p{margin:0 0 24px;color:#465956}
+input{position:absolute;opacity:0}
+label{cursor:pointer;display:inline-block;padding:12px clamp(8px,2vw,24px);border:1px solid #bec9c3;border-radius:32px;font-size:clamp(13px,2vw,16px)}
+input:checked+label{background:#184e43;color:white;border-color:#184e43}
+input:focus-visible+label{outline:3px solid #b87239}
+section{margin:22px 0;padding:24px 3%;background:white;border:1px solid #e8e4da;border-radius:12px;position:relative}
+figure{margin:0;display:none}
+figcaption{color:#666;font-size:14px;margin:6px 0 12px}
+img{display:block;width:100%}
+#orig:checked~section .source,#min:checked~section .minimal,#all:checked~section .full{display:block}
+</style>
+<header>KLAVIER &nbsp; / &nbsp; PHASE 1</header>
+<h1>Fingersätze vergleichen</h1>
+<p>Beide Hände greifen maximal eine Oktave. Als bequem gelten neun Halbtöne.</p>
+<input name="mode" id="orig" type="radio"><label for="orig">Original</label>
+<input name="mode" id="min" type="radio" checked><label for="min">Wichtige Stellen</label>
+<input name="mode" id="all" type="radio"><label for="all">Alle</label>
+<!-- scores -->
+<p>Die Ziffern über dem oberen System gelten für die rechte Hand, die unteren für die linke. 1 steht für den Daumen, 5 für den kleinen Finger. Die Vorschläge sind noch nicht am Klavier geprüft.</p>
+</html>
