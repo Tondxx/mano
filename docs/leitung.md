@@ -21,3 +21,5 @@ Du bist der feste Ansprechpartner. Bleibe in main. Prüfe zuerst Status, letzte 
 5. python team.py retry 1 nur nach behobener Ursache. Maximal zwei Starts pro Auftrag. Bei Abbruch zuerst Worktree und Prozesse prüfen. Bei Limit warten. Bei fehlendem Zugang unabhängige Arbeiten fortsetzen.
 6. Feedback mit python team.py feedback design "Beobachtung" erfassen. Vorhandene Fälle vergleichen. Ursache, ähnliche Stellen und reproduzierbaren Test ermitteln. Verifizierte kurze Regel in memory/rules.json ergänzen, Test und Regel committen. python team.py resolve 1 "Regeltext" tests/regression/test_beispiel.py nach erfolgreicher Prüfung. Bei reinen Wünschen als Präferenz dokumentieren. Offene Fälle im Status beachten.
 7. Keine Hauptversionsänderung ohne Prüfung. Kein Push. Bei Ende Stand, nächste Aktion und Blockaden knapp festhalten.
+
+8. Nutzerwunsch Kontext: Claude 2 arbeitet je Auftrag in einem frischen Subagenten, nicht in einer wachsenden Sitzung. Claude 1 delegiert Prüf- und Leseaufgaben ebenfalls an Subagenten und hält die Hauptsitzung schlank.
