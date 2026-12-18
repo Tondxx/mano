@@ -126,34 +126,36 @@ def is_image_job(j):
 
 def image_prompt(j):
     names=json.loads(j["outputs"])
+    images=[Path(n).name for n in names if n.endswith(IMAGE)]
+    texts=[Path(n).name for n in names if not n.endswith(IMAGE)]
     return ("Du bist Designer und Bildgenerator für das Projekt Noten (iPad-Klavierhilfe für Mama). "
-            "Schreibe zuerst selbst ausführliche, professionelle Bildprompts und erzeuge danach die Bilder mit deinem Bildgenerierungswerkzeug. "
-            "Speichere jedes Ergebnis exakt unter diesen Dateinamen im aktuellen Arbeitsordner (flach, nur der Dateiname ohne Verzeichnis): "
-            +", ".join(Path(n).name for n in names)+". Textdateien (.md) enthalten die verwendeten Bildprompts. "
-            "Führe keine anderen Befehle aus, greife nicht auf andere Ordner zu und erzeuge keine weiteren Dateien. Auftrag: "+j["goal"])
+            "Schreibe zuerst selbst ausführliche, professionelle Bildprompts und erzeuge danach genau "+str(len(images))+
+            " Bilder mit deinem Bildgenerierungswerkzeug, je Bild ein Aufruf, in dieser Reihenfolge: "+", ".join(images)+
+            ". Du musst die Bilder nicht kopieren oder speichern und darfst keine Dateien schreiben oder Befehle ausführen. "
+            "Deine letzte Antwort ist ein Markdown-Text für "+(", ".join(texts) or "die Auswertung")+
+            " mit den verwendeten Bildprompts je Bild und einer kurzen Empfehlung. Auftrag: "+j["goal"])
 
 def generate_images(j,choice=DEFAULT_MODEL):
     model,effort=MODELS[choice]
     names=json.loads(j["outputs"])
+    images=[n for n in names if n.endswith(IMAGE)]
+    texts=[n for n in names if not n.endswith(IMAGE)]
+    check(len(texts)<=1,"Höchstens eine Textdatei je Bildauftrag")
     print("Codex Bilder",model,effort,flush=True)
     gen=HOME/".codex/generated_images"
     started=time.time()
     with tempfile.TemporaryDirectory() as tmp:
         result=Path(tmp)/"_answer.txt"
-        cmd=[codex_exe(),"exec","-m",model,"-c",f'model_reasoning_effort="{effort}"',"--ephemeral","--skip-git-repo-check","-s","workspace-write","-o",str(result),"-"]
-        run=subprocess.run(cmd,cwd=tmp,env=env("design"),input=image_prompt(j),capture_output=True,encoding="utf8",errors="replace",timeout=1200)
+        cmd=[codex_exe(),"exec","-m",model,"-c",f'model_reasoning_effort="{effort}"',"--ephemeral","--skip-git-repo-check","-s","read-only","-o",str(result),"-"]
+        run=subprocess.run(cmd,cwd=tmp,env=env("design"),input=image_prompt(j),capture_output=True,encoding="utf8",errors="replace",timeout=1500)
         check(run.returncode==0,"CLI fehlgeschlagen. Login, Sandbox und Kontingent prüfen.")
-        fresh=sorted((f for f in gen.rglob("*") if f.suffix.lower() in (".png",".jpg",".jpeg") and f.stat().st_mtime>=started),
+        fresh=sorted((f for f in gen.rglob("*") if f.is_file() and f.suffix.lower() in (".png",".jpg",".jpeg") and f.stat().st_mtime>=started),
                      key=lambda f:f.stat().st_mtime) if gen.is_dir() else []
-        out={}
-        for n in names:
-            f=Path(tmp)/Path(n).name
-            if f.is_file() and not f.is_symlink():
-                out[n]=f.read_bytes() if n.endswith(IMAGE) else f.read_text(encoding="utf8")
-        missing=[n for n in names if n.endswith(IMAGE) and n not in out]
-        if missing and len(fresh)>=len(missing):
-            for n,f in zip(missing,fresh[-len(missing):]): out[n]=f.read_bytes()
-        check(set(out)==set(names),"Bilder oder Texte fehlen in der Codex-Antwort")
+        check(len(fresh)>=len(images),f"Nur {len(fresh)} von {len(images)} Bildern erzeugt")
+        out={n:f.read_bytes() for n,f in zip(images,fresh[-len(images):])}
+        if texts:
+            check(result.is_file() and result.read_text(encoding="utf8").strip(),"Textantwort fehlt")
+            out[texts[0]]=result.read_text(encoding="utf8")
         return out
 
 def design_model(c,i):
