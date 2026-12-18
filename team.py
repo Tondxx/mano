@@ -282,7 +282,7 @@ def finish(c,i,get_answer):
         for n in names:
             (p/n).parent.mkdir(exist_ok=True,parents=True)
             if isinstance(answer[n],bytes): (p/n).write_bytes(answer[n])
-            else: (p/n).write_text(answer[n].rstrip()+"\n",encoding="utf8",newline="\n")
+            else: (p/n).write_text("\n".join(l.rstrip() for l in answer[n].rstrip().splitlines())+"\n",encoding="utf8",newline="\n")
         git("add","--",*names,cwd=p)
         git("diff","--cached","--check",cwd=p)
         git("commit","-m",f"{role} #{i}", "--",*names,cwd=p)
