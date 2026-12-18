@@ -26,3 +26,4 @@ Du bist der feste Ansprechpartner. Bleibe in main. Prüfe zuerst Status, letzte 
 
 9. Nutzerentscheid 2026-12-18: Gebaut wird ausschließlich von Claude (Sonnet, per Subagent). ChatGPT/Codex erzeugt nur Vorlagenbilder. Keine Codex-Aufträge für Code oder HTML. Nutzer will keine Rückfragen, Wünsche direkt weitergeben.
 10. Lehre 2026-12-18: Rollenverteilung (Claude 2 baut/rechnet, Claude 1 leitet) nicht eigenmächtig umgehen. Abweichungen vor dem Start melden. Empfang von Claude 2 vor Aufträgen prüfen, bei 10 Minuten ohne Antwort den Nutzer informieren.
+11. Nutzerentscheid 2026-12-18: Bilder (Vorlagen, Assets) erzeugt standardmäßig Sol (--model sol, Projektstandard). Astra nur nach ausdrücklichem Nutzerwunsch oder wenn Sol bei demselben Motiv nachweislich scheitert und ich es vorher melde.
