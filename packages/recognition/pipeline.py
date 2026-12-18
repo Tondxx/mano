@@ -49,24 +49,80 @@ def _require_models():
             "Ohne sie koennen Fotos und Scans nicht gelesen werden.")
 
 
-def _raster_page(gray):
-    """Rastererkennung -> (notes, staves[(center, gap)] in Bildkoordinaten, Hinweis)."""
+MAX_PAGE_WIDTH = 1800
+NO_SHEET_WARNING = "Blatt nicht gefunden – Foto wird unverändert gezeigt"
+
+
+def _paper_white(gray):
+    """Ruhige Helligkeit: Papier auf weiss normalisieren (Beleuchtungsverlauf), keine Binarisierung."""
+    import cv2 as cv
+    import numpy as np
+    h, w = gray.shape
+    small = cv.resize(gray, (max(1, w // 4), max(1, h // 4)), interpolation=cv.INTER_AREA)
+    bg = cv.medianBlur(cv.dilate(small, np.ones((9, 9), np.uint8)), 21)
+    bg = cv.GaussianBlur(cv.resize(bg, (w, h), interpolation=cv.INTER_LINEAR), (0, 0), 8)
+    out = gray.astype(np.float32) * 248.0 / np.maximum(bg.astype(np.float32), 40.0)
+    return np.clip(out, 0, 255).astype(np.uint8)
+
+
+def _display_view(gray):
+    """Entzerrtes Seitenbild und Matrix Quelle -> Anzeige; None wenn kein Blatt gefunden wird."""
+    import cv2 as cv
     import numpy as np
     import page_image
-    import raster_pitch
+    h, w = gray.shape[:2]
+    with _in_root():
+        try:
+            flat, flatten_m = page_image.flatten(gray)
+            staves, turn = page_image.find_staves(flat)
+        except Exception:
+            return None
+    scale = min(1.0, MAX_PAGE_WIDTH / w)
+    matrix = np.diag([scale, scale, 1.0]) @ turn @ flatten_m
+    size = (max(1, round(w * scale)), max(1, round(h * scale)))
+    page = cv.warpPerspective(gray, matrix, size, flags=cv.INTER_AREA if scale < 1 else cv.INTER_LINEAR,
+                              borderMode=cv.BORDER_CONSTANT, borderValue=255)
+    bands = [(float(c * scale), float(g * scale)) for c, g in staves]
+    return _paper_white(page), matrix, bands
+
+
+def _to_display(notes, matrix):
+    """Notenkoordinaten (und gap) mit der exakten Matrix ins Anzeigebild uebertragen."""
+    import numpy as np
+    for n in notes:
+        gap = n.get("gap")
+        a = matrix @ [n["x"], n["y"], 1.0]
+        pt = a[:2] / a[2]
+        if gap:
+            b = matrix @ [n["x"], n["y"] + gap, 1.0]
+            n["gap"] = float(np.hypot(*(b[:2] / b[2] - pt)))
+        n["x"], n["y"] = float(pt[0]), float(pt[1])
+    return notes
+
+
+def _raster_page(gray):
+    """Rastererkennung -> (notes, staves[(center, gap)], Hinweis, Seitenbild).
+
+    Notenkoordinaten und Systeme beziehen sich auf das gelieferte Seitenbild: das entzerrte,
+    zugeschnittene Blatt, bei nicht gefundenem Blatt das unveraenderte Original."""
     _require_models()
     with _in_root():
+        import raster_pitch
         try:
             notes, num = raster_pitch.read_image(gray)
         except ValueError as exc:
-            return [], [], str(exc)
-        notes = sorted(notes, key=lambda n: (n["staff"], n["x"], n["y"]))
+            return [], [], str(exc), gray
+    notes = sorted(notes, key=lambda n: (n["staff"], n["x"], n["y"]))
+    view = _display_view(gray)
+    if view is None:
         staves = []
         try:
-            _, transform, st = page_image.normalize(gray)
+            import numpy as np
+            import page_image
+            with _in_root():
+                _, transform, st = page_image.normalize(gray)
             inv = np.linalg.inv(transform)
-            midx = gray.shape[1] / 2
-            nx = (transform @ [midx, 0, 1])
+            nx = transform @ [gray.shape[1] / 2, 0, 1]
             nx = nx[0] / nx[2]
             for c, g in st:
                 a = inv @ [nx, c, 1]
@@ -74,7 +130,9 @@ def _raster_page(gray):
                 staves.append((float(a[1] / a[2]), float(abs(b[1] / b[2] - a[1] / a[2]))))
         except Exception:
             staves = []
-    return notes, staves, None
+        return notes, staves, NO_SHEET_WARNING, gray
+    page, matrix, bands = view
+    return _to_display(notes, matrix), bands, None, page
 
 
 def _read_pages(path):
@@ -105,8 +163,8 @@ def _read_pages(path):
                     continue
                 except ValueError:
                     pass
-                notes, staves, hint = _raster_page(gray)
-                yield dict(gray=gray, notes=notes, staves=staves, method="raster", hint=hint)
+                notes, staves, hint, page = _raster_page(gray)
+                yield dict(gray=page, notes=notes, staves=staves, method="raster", hint=hint)
     else:
         gray = cv.imdecode(np.frombuffer(path.read_bytes(), np.uint8), cv.IMREAD_GRAYSCALE)
         if gray is None:
@@ -114,8 +172,8 @@ def _read_pages(path):
         if gray.shape[1] > 2000:
             gray = cv.resize(gray, (1800, round(gray.shape[0] * 1800 / gray.shape[1])),
                              interpolation=cv.INTER_AREA)
-        notes, staves, hint = _raster_page(gray)
-        yield dict(gray=gray, notes=notes, staves=staves, method="raster", hint=hint)
+        notes, staves, hint, page = _raster_page(gray)
+        yield dict(gray=page, notes=notes, staves=staves, method="raster", hint=hint)
 
 
 def _hand(index):

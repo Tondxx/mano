@@ -83,6 +83,73 @@ class RecognizeTest(unittest.TestCase):
             list(pipeline._read_pages(Path("/gibt/es/nicht.pdf")))
 
 
+def skewed_sheet():
+    """Synthetisches Foto: weisses Blatt mit Notenlinien, perspektivisch verzerrt auf dunklem Grund."""
+    import cv2 as cv
+    w, h = 600, 800
+    sheet = np.full((h, w), 235, np.uint8)
+    for top in (150, 300, 450, 600):
+        for k in range(5):
+            cv.line(sheet, (30, top + 8 * k), (w - 30, top + 8 * k), 20, 1)
+    cv.circle(sheet, (200, 175), 6, 0, -1)  # Markierung bei Blattpunkt (200, 175)
+    canvas = np.full((h + 200, w + 200), 40, np.uint8)
+    canvas[100:100 + h, 100:100 + w] = sheet
+    src = np.float32([[100, 100], [100 + w, 100], [100 + w, 100 + h], [100, 100 + h]])
+    dst = src + np.float32([[25, 15], [-30, 30], [-10, -20], [20, -15]])
+    m = cv.getPerspectiveTransform(src, dst)
+    photo = cv.warpPerspective(canvas, m, (w + 200, h + 200), borderValue=40)
+    photo = cv.GaussianBlur(photo, (3, 3), 0)
+    return photo, m
+
+
+class RasterDisplayTest(unittest.TestCase):
+    def test_display_view_straightens_sheet(self):
+        photo, m = skewed_sheet()
+        view = pipeline._display_view(photo)
+        self.assertIsNotNone(view)
+        page, matrix, bands = view
+        self.assertLessEqual(page.shape[1], pipeline.MAX_PAGE_WIDTH)
+        # kein dunkler Hintergrundrand mehr: Ecken und Raender sind hell
+        self.assertGreater(np.median(page[[2, -3], :]), 200)
+        self.assertGreater(np.median(page[:, [2, -3]]), 200)
+        self.assertEqual(len(bands), 4)
+        # Linien sind waagerecht: Systemmitten liegen mit gleichem Abstand untereinander
+        centers = [c for c, _ in bands]
+        diffs = np.diff(centers)
+        self.assertLess(np.ptp(diffs), 0.12 * np.mean(diffs))
+        # Markierungspunkt: Fotoposition ueber die exakte Matrix muss im Anzeigebild auf dem dunklen Punkt liegen
+        d = m @ [300.0, 275.0, 1.0]
+        pt = pipeline._to_display([dict(x=float(d[0] / d[2]), y=float(d[1] / d[2]))], matrix)[0]
+        x, y = round(pt["x"]), round(pt["y"])
+        self.assertLess(page[y - 1:y + 2, x - 1:x + 2].mean(), 90)
+
+    def test_coordinates_follow_matrix(self):
+        photo, m = skewed_sheet()
+        mid_in_photo = m @ [400.0, 375.0, 1.0]
+        page, matrix, bands = pipeline._display_view(photo)
+        # Der Mittelpunkt (300, 275) des Blatts liegt zwischen System 1 und 2 im Foto-Koordinatensystem.
+        notes = pipeline._to_display([dict(x=float(mid_in_photo[0] / mid_in_photo[2]),
+                                           y=float(mid_in_photo[1] / mid_in_photo[2]), gap=8.0)], matrix)
+        n = notes[0]
+        self.assertTrue(0 < n["x"] < page.shape[1] and 0 < n["y"] < page.shape[0])
+        # Zwischen den Systemen 0 und 1: oberhalb der Mitte von System 1, unterhalb von System 0
+        self.assertGreater(n["y"], bands[0][0])
+        self.assertLess(n["y"], bands[1][0])
+        # gap wird mit abgebildet (Blatt ist etwa im Massstab 1:1)
+        self.assertAlmostEqual(n["gap"], bands[0][1], delta=2.0)
+
+    def test_no_sheet_keeps_original_and_warns(self):
+        photo = np.full((300, 400), 128, np.uint8)  # keine Blattkante, keine Linien
+        raw = [dict(staff=0, x=10.0, y=20.0, gap=8.0, pitch=60)]
+        fake_rp = mock.Mock(read_image=mock.Mock(return_value=(raw, 1)))
+        with mock.patch.object(pipeline, "_require_models"), \
+                mock.patch.dict(sys.modules, {"raster_pitch": fake_rp}):
+            notes, staves, hint, page = pipeline._raster_page(photo)
+        self.assertIs(page, photo)
+        self.assertEqual(hint, pipeline.NO_SHEET_WARNING)
+        self.assertEqual((notes[0]["x"], notes[0]["y"]), (10.0, 20.0))
+
+
 class FingeringTest(unittest.TestCase):
     def test_c_major(self):
         ns = [note(i, 10 + 20 * i, p, onset=i) for i, p in enumerate([60, 62, 64, 65, 67])]
