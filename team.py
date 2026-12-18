@@ -1,5 +1,6 @@
 """Lokale Projektleitung. Python 3.11+, keine zusätzlichen Pakete."""
 import argparse, concurrent.futures, json, os, re, sqlite3, subprocess, sys, tempfile, time
+import shutil, tomllib
 from contextlib import closing
 from pathlib import Path
 
@@ -110,12 +111,28 @@ def context(j, base):
             'Antworte nur als JSON-Objekt mit genau den Pfaden aus outputs als Schlüsseln und '
             'vollständigem neuem Dateiinhalt als Zeichenkette. Kein Markdown-Rahmen. '+data)
 
+def design_model():
+    config=HOME/".codex/config.toml"
+    return tomllib.loads(config.read_text(encoding="utf-8-sig")).get("model") if config.exists() else None
+
+def codex_exe():
+    exe=shutil.which("codex.exe")
+    if exe: return exe
+    install=subprocess.check_output(["powershell.exe","-NoProfile","-Command",
+        "(Get-AppxPackage -Name OpenAI.Codex).InstallLocation"],encoding="utf8").strip()
+    path=Path(install)/"app/resources/codex.exe"
+    check(install and path.is_file(),"Codex CLI fehlt")
+    return str(path)
+
 def generate(role,prompt):
     check(enabled(role),"Google ist pausiert")
     with tempfile.TemporaryDirectory() as tmp:
         result=Path(tmp)/"answer"
         if role=="design":
-            cmd=["codex","exec","--ephemeral","--skip-git-repo-check","-s","read-only","-o",str(result),"-"]
+            model=design_model()
+            check(model,"Kein Codex-Modell konfiguriert")
+            print("Codex",model,flush=True)
+            cmd=[codex_exe(),"exec","-m",model,"--ephemeral","--skip-git-repo-check","-s","read-only","-o",str(result),"-"]
         elif role=="dev":
             info=auth(role)
             check(info.get("loggedIn") and info.get("authMethod")=="claude.ai","Claude-Abo prüfen")
@@ -160,9 +177,11 @@ def process(c,i,provider):
             check(box.resolve()==box.absolute(),"Übergabeordner prüfen")
             check(not (box/"auftrag.md").exists(),"Alten Auftrag prüfen")
             target=f"antwort-{i}-{time.time_ns()}.json"
-            with (box/"auftrag.md").open("x",encoding="utf8") as f:
+            staged=box/(target+".tmp")
+            with staged.open("x",encoding="utf8") as f:
                 f.write(f"Auftrag {i}. Schreibe ausschließlich .local/{target} mit dem JSON-Ergebnis. "
                         "Keine weiteren Dateien ändern. Keine Befehle ausführen.\n"+prompt.replace("Keine Tools. ","",1))
+            staged.rename(box/"auftrag.md")
             c.execute("UPDATE jobs SET state='Desktop',base=?,note=? WHERE id=?",(base,target,i))
         else:
             c.execute("UPDATE jobs SET state='läuft',base=?,note='' WHERE id=?",(base,i))
@@ -216,6 +235,27 @@ def finish(c,i,get_answer):
                           (str(exc)[:160] if isinstance(exc,ValueError) else type(exc).__name__,i))
         raise
 
+def await_desktop(timeout=900,interval=2):
+    """Wait for a complete response. Never approve, retry or start a model here."""
+    deadline=time.monotonic()+timeout
+    with closing(db()) as c:
+        j=c.execute("SELECT * FROM jobs WHERE role='dev' AND state='Desktop'").fetchone()
+        if not j: return
+        response=tree("dev")/".local"/j["note"]
+        while time.monotonic()<deadline:
+            if job(c,j["id"])["state"]!="Desktop": return
+            if response.is_file() and not response.is_symlink():
+                check(response.stat().st_size<=1000000,"Antwort zu groß")
+                try:
+                    json.loads(response.read_text(encoding="utf-8-sig"))
+                except (ValueError,PermissionError):
+                    pass
+                else:
+                    collect(c)
+                    return
+            time.sleep(interval)
+        print("Desktop-Antwort ausstehend. Auftrag bleibt erhalten. python team.py receive")
+
 def dispatch(provider=generate):
     c=db()
     queue={}
@@ -224,13 +264,20 @@ def dispatch(provider=generate):
     c.close()
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
         futures={pool.submit(worker,i,provider):i for i in queue.values()}
-        for f,i in futures.items():
+        for f in concurrent.futures.as_completed(futures):
+            i=futures[f]
             error=f.exception()
-            print(i, (f.result() or "Prüfung") if not error else str(error)[:150] if isinstance(error,ValueError) else type(error).__name__)
+            print(i, (f.result() or "Prüfung") if not error else str(error)[:150] if isinstance(error,ValueError) else type(error).__name__,flush=True)
+    if provider is generate and (LOCAL/"desktop").exists():
+        await_desktop()
 
 def status():
     c=db()
-    if (LOCAL/"desktop").exists(): print("Claude Dev per Desktop. Rückgabe mit python team.py collect")
+    if (LOCAL/"desktop").exists():
+        stamp=tree("dev")/".local/inbox.ready"
+        active=stamp.exists() and time.time()-stamp.stat().st_mtime<10
+        print("Claude Dev per Desktop.", "Empfang aktiv" if active else "Kein Wartesignal (in Arbeit oder inaktiv)")
+    print("Design über Codex:",design_model())
     print("Freie lokale Starts (5h / 7 Tage)")
     for r in ROLES:
         if enabled(r): print(r,*remaining(c,r))
@@ -296,7 +343,7 @@ def menu():
                 except Exception: print(role,"Anmeldung prüfen")
             if len(accounts)==2 and accounts[0] and accounts[0]==accounts[1]:
                 print("Achtung, beide Profile verwenden dasselbe Konto.")
-            subprocess.run(["codex","login","status"],env=env("design"))
+            subprocess.run([codex_exe(),"login","status"],env=env("design"))
             if enabled("qa"): subprocess.run([AGY,"usage"],env=env("qa"))
         if key=="6": status()
         if key=="7": smoke()
@@ -304,7 +351,7 @@ def menu():
 def main():
     parser=argparse.ArgumentParser()
     subs=parser.add_subparsers(dest="cmd",required=True)
-    for name in ("menu","status","setup","run","collect"): subs.add_parser(name)
+    for name in ("menu","status","setup","run","collect","receive"): subs.add_parser(name)
     for name in ("review","accept","retry","archive","resolve"):
         s=subs.add_parser(name)
         s.add_argument("id",type=int)
@@ -323,6 +370,7 @@ def main():
         return dict(menu=menu,status=status,setup=setup,run=dispatch)[a.cmd]()
     if a.cmd=="add": print("Auftrag",add(c,a))
     if a.cmd=="collect": collect(c)
+    if a.cmd=="receive": await_desktop()
     if a.cmd=="review":
         j=job(c,a.id)
         check(j["state"]=="Prüfung","Nicht bereit")

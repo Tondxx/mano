@@ -2,6 +2,7 @@ import json, tempfile, shutil, unittest, threading
 from pathlib import Path
 from types import SimpleNamespace
 import team as t
+import inbox
 from unittest.mock import patch
 
 class Pipeline(unittest.TestCase):
@@ -49,10 +50,31 @@ class Pipeline(unittest.TestCase):
         self.assertEqual((t.ROOT/"apps/api/probe.md").read_text().strip(),"ok")
         self.assertEqual(t.remaining(self.c,"dev"),[5,29])
 
+    def test_background_exchange(self):
+        (t.LOCAL/"desktop").touch()
+        box=t.tree("dev")/".local"
+        i=self.add("dev")
+        with t.concurrent.futures.ThreadPoolExecutor(2) as pool:
+            waiting=pool.submit(inbox.listen,box)
+            t.worker(i)
+            waiting.result(timeout=6)
+            target=inbox.pending(box)
+            self.assertEqual(target,t.job(self.c,i)["note"])
+            path=box/target
+            path.write_text("{")
+            t.await_desktop(.06,.01)
+            self.assertEqual(t.job(self.c,i)["state"],"Desktop")
+            path.write_text(json.dumps({"apps/api/probe.md":"Automatisch"}))
+            self.assertIsNone(inbox.pending(box))
+            t.await_desktop(3,.01)
+        self.assertEqual(t.job(self.c,i)["state"],"Prüfung")
+        self.assertIsNone(inbox.pending(box))
+        self.assertFalse((t.ROOT/"apps/api/probe.md").exists())
+
     def test_google_paused(self):
         (t.LOCAL/"desktop").touch()
         with self.assertRaisesRegex(ValueError,"pausiert"): self.add("qa")
-        with patch("builtins.input",side_effect=["3","4","7","TEST","0"]), patch.object(t.subprocess,"run") as run, patch.object(t,"generate",return_value={"test.md":"OK"}) as generate:
+        with patch("builtins.input",side_effect=["3","4","7","TEST","0"]), patch.object(t,"codex_exe",return_value="codex"), patch.object(t.subprocess,"run") as run, patch.object(t,"generate",return_value={"test.md":"OK"}) as generate:
             t.menu()
             self.assertEqual([x.args[0][0] for x in run.call_args_list],["codex"])
             self.assertEqual([x.args[0] for x in generate.call_args_list],["design"])
