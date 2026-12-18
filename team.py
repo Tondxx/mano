@@ -1,6 +1,6 @@
 """Lokale Projektleitung. Python 3.11+, keine zusätzlichen Pakete."""
 import argparse, concurrent.futures, json, os, re, sqlite3, subprocess, sys, tempfile, time
-import shutil, tomllib
+import shutil
 from contextlib import closing
 from pathlib import Path
 
@@ -14,6 +14,8 @@ AREAS = {"design": ("apps/web", "packages/design-system", "packages/score-render
          "dev": ("apps/api", "packages/fingering-engine", "packages/recognition", "packages/hand-model", "docs/music", "tests/unit"),
          "qa": ("tests/regression", "tests/integration", "tests/musical", "docs/reviews")}
 ROLES = list(AREAS)
+MODELS={"luna":("gpt-6-luna","low"),"sol":("gpt-6.2-sol","medium"),"astra":("gpt-6.3-astra","medium")}
+DEFAULT_MODEL="sol"
 
 def enabled(role):
     return role != "qa" or (LOCAL/"google-active").is_file()
@@ -33,6 +35,7 @@ def db():
     CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY, role, goal, inputs, outputs, deps,
         state DEFAULT 'offen', note DEFAULT '', base, revision);
     CREATE TABLE IF NOT EXISTS calls(role, stamp, job);
+    CREATE TABLE IF NOT EXISTS design_models(job INTEGER PRIMARY KEY, model TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS feedback(id INTEGER PRIMARY KEY, role, problem, solution DEFAULT '', UNIQUE(role,problem));
     CREATE UNIQUE INDEX IF NOT EXISTS busy ON jobs(role) WHERE state='läuft';
     """)
@@ -87,13 +90,18 @@ def job(c,i):
 
 def add(c,a):
     check(enabled(a.role),"Google ist pausiert")
+    choice=getattr(a,"model",None)
+    check(choice is None or (a.role=="design" and choice in MODELS),"Modellwahl nur für Codex-Designaufträge")
     check(0<len(a.goal)<=1500 and 1<=len(a.out)<=4,"Ziel bis 1500 Zeichen, 1–4 Ergebnisse")
     for n in a.out: validate(n,a.role)
     for n in a.read: validate(n)
     for i in a.after: job(c,i)
     with c:
-        return c.execute("INSERT INTO jobs(role,goal,inputs,outputs,deps) VALUES(?,?,?,?,?)",
+        i=c.execute("INSERT INTO jobs(role,goal,inputs,outputs,deps) VALUES(?,?,?,?,?)",
             (a.role,a.goal,*map(json.dumps,(a.read,a.out,a.after)))).lastrowid
+        if a.role=="design":
+            c.execute("INSERT INTO design_models VALUES(?,?)",(i,choice or DEFAULT_MODEL))
+        return i
 
 def context(j, base):
     role=j["role"]
@@ -111,9 +119,9 @@ def context(j, base):
             'Antworte nur als JSON-Objekt mit genau den Pfaden aus outputs als Schlüsseln und '
             'vollständigem neuem Dateiinhalt als Zeichenkette. Kein Markdown-Rahmen. '+data)
 
-def design_model():
-    config=HOME/".codex/config.toml"
-    return tomllib.loads(config.read_text(encoding="utf-8-sig")).get("model") if config.exists() else None
+def design_model(c,i):
+    row=c.execute("SELECT model FROM design_models WHERE job=?",(i,)).fetchone()
+    return row[0] if row else DEFAULT_MODEL
 
 def codex_exe():
     exe=shutil.which("codex.exe")
@@ -124,15 +132,14 @@ def codex_exe():
     check(install and path.is_file(),"Codex CLI fehlt")
     return str(path)
 
-def generate(role,prompt):
+def generate(role,prompt,choice=DEFAULT_MODEL):
     check(enabled(role),"Google ist pausiert")
     with tempfile.TemporaryDirectory() as tmp:
         result=Path(tmp)/"answer"
         if role=="design":
-            model=design_model()
-            check(model,"Kein Codex-Modell konfiguriert")
-            print("Codex",model,flush=True)
-            cmd=[codex_exe(),"exec","-m",model,"--ephemeral","--skip-git-repo-check","-s","read-only","-o",str(result),"-"]
+            model,effort=MODELS[choice]
+            print("Codex",model,effort,flush=True)
+            cmd=[codex_exe(),"exec","-m",model,"-c",f'model_reasoning_effort="{effort}"',"--ephemeral","--skip-git-repo-check","-s","read-only","-o",str(result),"-"]
         elif role=="dev":
             info=auth(role)
             check(info.get("loggedIn") and info.get("authMethod")=="claude.ai","Claude-Abo prüfen")
@@ -187,7 +194,10 @@ def process(c,i,provider):
             c.execute("UPDATE jobs SET state='läuft',base=?,note='' WHERE id=?",(base,i))
         c.execute("INSERT INTO calls VALUES(?,?,?)",(role,time.time(),i))
     if desktop: return "Bereit in Claude Desktop 2"
-    finish(c,i,lambda:provider(role,prompt))
+    if role=="design" and provider is generate:
+        finish(c,i,lambda:provider(role,prompt,design_model(c,i)))
+    else:
+        finish(c,i,lambda:provider(role,prompt))
 
 def collect(c):
     box=tree("dev")/".local"
@@ -277,13 +287,14 @@ def status():
         stamp=tree("dev")/".local/inbox.ready"
         active=stamp.exists() and time.time()-stamp.stat().st_mtime<10
         print("Claude Dev per Desktop.", "Empfang aktiv" if active else "Kein Wartesignal (in Arbeit oder inaktiv)")
-    print("Design über Codex:",design_model())
+    print("Codex-Standard:",MODELS[DEFAULT_MODEL][0],"· pro Auftrag wählbar:",", ".join(MODELS))
     print("Freie lokale Starts (5h / 7 Tage)")
     for r in ROLES:
         if enabled(r): print(r,*remaining(c,r))
         else: print("Google pausiert")
     for j in c.execute("SELECT * FROM jobs WHERE state NOT IN ('fertig','archiviert')"):
-        print(j["id"],j["role"],j["state"],j["goal"][:100],j["note"],"nach",j["deps"])
+        model=design_model(c,j["id"]) if j["role"]=="design" else ""
+        print(j["id"],j["role"],model,j["state"],j["goal"][:100],j["note"],"nach",j["deps"])
     for row in c.execute("SELECT id,role,problem FROM feedback WHERE solution=''"): print("Feedback",*row)
 
 def accept(c,i):
@@ -310,7 +321,7 @@ def smoke():
                 con.execute("BEGIN IMMEDIATE")
                 check(min(remaining(con,r))>0,"Budget")
                 con.execute("INSERT INTO calls VALUES(?,?,?)",(r,time.time(),0))
-        data=generate(r,'Keine Tools. Antworte nur mit diesem JSON-Objekt {"test.md":"OK"}')
+        data=generate(r,'Keine Tools. Antworte nur mit diesem JSON-Objekt {"test.md":"OK"}',"luna")
         check(data=={"test.md":"OK"},"Antwortformat")
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
         futures={pool.submit(probe,r):r for r in roles}
@@ -364,6 +375,7 @@ def main():
     s.add_argument("--out",nargs="+",required=True)
     s.add_argument("--read",nargs="*",default=[])
     s.add_argument("--after",type=int,nargs="*",default=[])
+    s.add_argument("--model",choices=MODELS)
     a=parser.parse_args()
     c=db()
     if a.cmd in ("menu","status","setup","run"):

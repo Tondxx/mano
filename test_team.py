@@ -71,6 +71,23 @@ class Pipeline(unittest.TestCase):
         self.assertIsNone(inbox.pending(box))
         self.assertFalse((t.ROOT/"apps/api/probe.md").exists())
 
+    def test_model_selection(self):
+        i=self.add("design")
+        self.assertEqual(t.design_model(self.c,i),"sol")
+        for choice,(name,effort) in t.MODELS.items():
+            a=SimpleNamespace(role="design",model=choice,goal="Test",read=[],after=[],out=["docs/design/test.html"])
+            j=t.add(self.c,a)
+            self.assertEqual(t.design_model(self.c,j),choice)
+            def fake(cmd,**kwargs):
+                self.assertEqual(cmd[cmd.index("-m")+1],name)
+                self.assertEqual(cmd[cmd.index("-c")+1],f'model_reasoning_effort="{effort}"')
+                Path(cmd[cmd.index("-o")+1]).write_text("{}")
+                return SimpleNamespace(returncode=0)
+            with patch.object(t,"codex_exe",return_value="codex"), patch.object(t.subprocess,"run",side_effect=fake):
+                self.assertEqual(t.generate("design","test",choice),{})
+            a.role="dev"
+            with self.assertRaises(ValueError): t.add(self.c,a)
+
     def test_google_paused(self):
         (t.LOCAL/"desktop").touch()
         with self.assertRaisesRegex(ValueError,"pausiert"): self.add("qa")
@@ -78,6 +95,7 @@ class Pipeline(unittest.TestCase):
             t.menu()
             self.assertEqual([x.args[0][0] for x in run.call_args_list],["codex"])
             self.assertEqual([x.args[0] for x in generate.call_args_list],["design"])
+            self.assertEqual(generate.call_args.args[2],"luna")
 
     def test_parallel(self):
         (t.LOCAL/"google-active").touch()
