@@ -174,14 +174,16 @@ def codex_exe():
     check(install and path.is_file(),"Codex CLI fehlt")
     return str(path)
 
-def generate(role,prompt,choice=DEFAULT_MODEL):
+def generate(role,prompt,choice=DEFAULT_MODEL,refs=()):
     check(enabled(role),"Google ist pausiert")
     with tempfile.TemporaryDirectory() as tmp:
         result=Path(tmp)/"answer"
         if role=="design":
             model,effort=MODELS[choice]
             print("Codex",model,effort,flush=True)
-            cmd=[codex_exe(),"exec","-m",model,"-c",f'model_reasoning_effort="{effort}"',"--ephemeral","--skip-git-repo-check","-s","read-only","-o",str(result),"-"]
+            cmd=[codex_exe(),"exec","-m",model,"-c",f'model_reasoning_effort="{effort}"',"--ephemeral","--skip-git-repo-check","-s","read-only","-o",str(result)]
+            for r in refs: cmd+=["-i",str(r)]
+            cmd.append("-")
         elif role=="dev":
             info=auth(role)
             check(info.get("loggedIn") and info.get("authMethod")=="claude.ai","Claude-Abo prüfen")
@@ -239,7 +241,8 @@ def process(c,i,provider):
     if is_image_job(j) and provider is generate:
         finish(c,i,lambda:generate_images(j,design_model(c,i)))
     elif role=="design" and provider is generate:
-        finish(c,i,lambda:provider(role,prompt,design_model(c,i)))
+        refs=[tree("design")/n for n in json.loads(j["inputs"]) if n.endswith(IMAGE)]
+        finish(c,i,lambda:provider(role,prompt,design_model(c,i),refs) if provider is generate else provider(role,prompt,design_model(c,i)))
     else:
         finish(c,i,lambda:provider(role,prompt))
 
