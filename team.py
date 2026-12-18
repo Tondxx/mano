@@ -128,7 +128,7 @@ def generate(role,prompt):
 
 def worker(i,provider=generate):
     with closing(db()) as c:
-        process(c,i,provider)
+        return process(c,i,provider)
 
 def process(c,i,provider):
     j=job(c,i)
