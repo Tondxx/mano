@@ -3,7 +3,7 @@ Google bleibt pausiert. Codex testet lokal die Erkennung einer selbst komponiert
 
 Claude Dev liefert einen kleinen Fingersatz-Prototyp mit Tests über den aktuellen Desktop-Auftrag. Python 3.11, nur Standardbibliothek. Schnittstelle in packages/contracts/fingering.md.
 
-Auftrag 2 wurde von Codex geprüft und übernommen. Kein erneutes collect. Claude Lead kann den integrierten Stand unabhängig prüfen. Keine neuen Modellaufrufe und kein Polling.
+Auftrag 2 wurde von Codex geprüft und übernommen. Kein erneutes collect. Die aktuelle Aufgabenverteilung steht in docs/leitung.md.
 
 ## Messung
 Zwei eigene viertaktige Übungen, je eine Stimme pro Hand, Viertel, Halbe und Zweiklänge. Die Referenz wird vor dem Setzen erstellt. Abgleich per Mehrfachmenge aus Notensystem, Einsatz, Tonhöhe und Dauer. Der Erkenner sieht nur Pixel. Er setzt Violin- und Bassschlüssel sowie ein einzelnes Systempaar voraus. Die Ausgabe verwendet die ursprüngliche MusicXML-Vorlage zur Positionierung der berechneten Finger. Keine freie Rekonstruktion des Seitenlayouts.
