@@ -110,7 +110,7 @@ def context(j, base):
     outputs=json.loads(j["outputs"])
     for n in set(json.loads(j["inputs"])+outputs):
         validate(n)
-        if n in outputs and not git("ls-files","--",n): continue
+        if n.endswith(IMAGE) or (n in outputs and not git("ls-files","--",n)): continue
         files[n]=git("show",base+":"+n)
     data=json.dumps(dict(role=role,goal=j["goal"],rules=rules["all"]+rules[role],
                          files=files,outputs=outputs),ensure_ascii=False)
@@ -146,7 +146,10 @@ def generate_images(j,choice=DEFAULT_MODEL):
     started=time.time()
     with tempfile.TemporaryDirectory() as tmp:
         result=Path(tmp)/"_answer.txt"
-        cmd=[codex_exe(),"exec","-m",model,"-c",f'model_reasoning_effort="{effort}"',"--ephemeral","--skip-git-repo-check","-s","read-only","-o",str(result),"-"]
+        refs=[str(tree("design")/n) for n in json.loads(j["inputs"]) if n.endswith(IMAGE) and (tree("design")/n).is_file()]
+        cmd=[codex_exe(),"exec","-m",model,"-c",f'model_reasoning_effort="{effort}"',"--ephemeral","--skip-git-repo-check","-s","read-only","-o",str(result)]
+        for r in refs: cmd+=["-i",r]
+        cmd.append("-")
         run=subprocess.run(cmd,cwd=tmp,env=env("design"),input=image_prompt(j),capture_output=True,encoding="utf8",errors="replace",timeout=1500)
         check(run.returncode==0,"CLI fehlgeschlagen. Login, Sandbox und Kontingent prüfen.")
         fresh=sorted((f for f in gen.rglob("*") if f.is_file() and f.suffix.lower() in (".png",".jpg",".jpeg") and f.stat().st_mtime>=started),
