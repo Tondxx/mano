@@ -38,8 +38,11 @@ def fake_pages(_path):
 
 
 class RecognizeTest(unittest.TestCase):
+    """Ohne Dauererkennung (Rueckfall): Einsaetze aus der x-Reihenfolge, mit Warnung."""
+
     def run_recognize(self):
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(pipeline, "_read_pages", fake_pages):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(pipeline, "_read_pages", fake_pages), \
+                mock.patch.object(pipeline, "_durations", return_value=None):
             s = pipeline.recognize(Path(d) / "Stück.pdf", Path(d) / "out", "abc123")
             self.assertTrue((Path(d) / "out" / "0.png").is_file())
         return s
@@ -71,7 +74,8 @@ class RecognizeTest(unittest.TestCase):
         self.assertEqual(n[2]["onset"], n[0]["onset"] + 1)
         self.assertEqual(n[3]["onset"], 0)  # linke Hand zaehlt eigen
         self.assertEqual(n[4]["onset"], 2)  # zweites rechtes System setzt fort
-        self.assertTrue(any("geschätzt" in w or "geschaetzt" in w for w in s["warnings"]))
+        self.assertTrue(any("geschätzt" in w for w in s["warnings"]))
+        self.assertTrue(all(x["rhythm_uncertain"] for x in n))
 
     def test_missing_models(self):
         with mock.patch.object(pipeline, "HEAD_MODEL", Path("/nicht/da.npz")):
@@ -81,6 +85,89 @@ class RecognizeTest(unittest.TestCase):
     def test_missing_file(self):
         with self.assertRaises(pipeline.RecognitionError):
             list(pipeline._read_pages(Path("/gibt/es/nicht.pdf")))
+
+
+class FakeDurations:
+    """Ersatz fuer durations: Seite 0 hat 2 Takte (4/4, zweiter unsicher), Seite 1 einen sicheren Takt.
+    Je Kopf: Viertel, Stimme 2 fuer die letzte Note; die Aufrufparameter werden mitgeschrieben."""
+
+    def __init__(self, fail_on=None):
+        self.calls = []
+        self.fail_on = fail_on
+
+    def annotate(self, page_image, heads, staves, page=None, scale=3.0, timesig=None, pickup_ok=False):
+        if self.fail_on is not None and len(self.calls) == self.fail_on:
+            raise RuntimeError("kaputt")
+        self.calls.append(dict(image=page_image, page=page, timesig=timesig, pickup_ok=pickup_ok, n=len(heads)))
+        first = len(self.calls) == 1
+        notes = []
+        for i, h in enumerate(heads):
+            notes.append(dict(index=i, duration=4, voice=2 if i == len(heads) - 1 else 1, confidence=1.0,
+                              staff=h["staff"], x=h["x"], chord=i, bar=0 if (first and i < 3) or not first else 1,
+                              grace=False))
+        measures = [dict(staff=0, bar=0, expected=16, sums={1: 16}, uncertain=False, pickup=False)]
+        if first:
+            measures.append(dict(staff=0, bar=1, expected=16, sums={1: 8}, uncertain=True, pickup=False))
+        return dict(notes=notes, rests=[dict(staff=0, x=1.0, duration=4, voice=1, bar=0, confidence=1.0)],
+                    measures=measures, timesig=(4, 4), timesig_source="parameter", bars={})
+
+    def timeline(self, res, staves=None):
+        for n in res["notes"]:
+            n["onset"] = None if n["bar"] == 1 else 4 * n["index"]
+        total = 32 if len(res["measures"]) == 2 else 16
+        return dict(notes=[], rests=[], total=total,
+                    measures=[dict(pair=0, bar=m["bar"], start=0, length=16, uncertain=m["uncertain"])
+                              for m in res["measures"]])
+
+
+def fake_two_pages(_path):
+    gray = np.full((200, 300), 255, np.uint8)
+    for k in range(2):
+        raw = [dict(staff=0, x=10.0 + 40 * i, y=50.0, gap=12.0, pitch=60 + i) for i in range(4)]
+        yield dict(gray=gray, notes=raw, staves=[(50.0, 12.0), (150.0, 12.0)], method="vector", hint=None,
+                   page="PDFSEITE%d" % k)
+
+
+class RecognizeDurationsTest(unittest.TestCase):
+    def run_recognize(self, fake, pages=fake_two_pages):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(pipeline, "_read_pages", pages), \
+                mock.patch.object(pipeline, "_durations", return_value=fake):
+            return pipeline.recognize(Path(d) / "x.pdf", Path(d) / "out", "abc")
+
+    def test_calls_and_onsets_continue_over_pages(self):
+        fake = FakeDurations()
+        s = self.run_recognize(fake)
+        self.assertEqual([c["page"] for c in fake.calls], ["PDFSEITE0", "PDFSEITE1"])  # Vektorweg: Seite statt Bild
+        self.assertTrue(all(c["image"] is None for c in fake.calls))
+        self.assertEqual([c["pickup_ok"] for c in fake.calls], [True, False])
+        self.assertEqual([c["timesig"] for c in fake.calls], [None, (4, 4)])  # Taktart wird weitergegeben
+        p0, p1 = s["pages"][0]["notes"], s["pages"][1]["notes"]
+        self.assertEqual([n["onset"] for n in p0], [0, 4, 8, None])
+        self.assertEqual([n["onset"] for n in p1], [32, 36, 40, 44])  # Seitenoffset = Summe der Takte davor
+        self.assertEqual([n["duration"] for n in p0], [4, 4, 4, 4])
+        self.assertEqual([n["voice"] for n in p0], [1, 1, 1, 2])
+        self.assertEqual([n["rhythm_uncertain"] for n in p0], [False, False, False, True])
+        self.assertFalse(p0[3]["uncertain"])  # Rhythmus unsicher ist keine Erkennungsunsicherheit
+        self.assertEqual(len(p0), 4)  # Pausen werden nicht als Noten ausgegeben
+
+    def test_warning_counts_bars(self):
+        s = self.run_recognize(FakeDurations())
+        self.assertIn("1 Takt: Rhythmus unsicher, dort keine Fingersätze.", s["warnings"])
+        self.assertFalse(any("geschätzt" in w for w in s["warnings"]))
+
+    def test_failure_falls_back_with_warning(self):
+        s = self.run_recognize(FakeDurations(fail_on=0))
+        self.assertTrue(any("Seite 1" in w and "fehlgeschlagen" in w for w in s["warnings"]))
+        p0, p1 = s["pages"][0]["notes"], s["pages"][1]["notes"]
+        self.assertTrue(all(n["onset"] is not None and n["rhythm_uncertain"] for n in p0))
+        self.assertTrue(all(n["duration"] is None for n in p0))
+        self.assertLess(max(n["onset"] for n in p0), min(n["onset"] for n in p1))
+
+    def test_real_module_runs_on_blank_page(self):
+        s = self.run_recognize(__import__("durations"), pages=fake_pages)
+        notes = s["pages"][0]["notes"]
+        self.assertEqual(len(notes), 5)
+        self.assertTrue(all("rhythm_uncertain" in n for n in notes))
 
 
 def skewed_sheet():
@@ -185,6 +272,20 @@ class FingeringTest(unittest.TestCase):
         self.assertEqual(out["p0n0"]["finger"], out["p0n1"]["finger"])
         self.assertIsNotNone(out["p0n2"]["finger"])
         self.assertIsNotNone(out["p0n3"]["finger"])
+
+    def test_held_note_and_uncertain_rhythm(self):
+        ns = [note(0, 10, 60, onset=0), note(1, 30, 64, onset=4), note(2, 50, 62, onset=None)]
+        ns[0]["duration"] = 16
+        out = pipeline.fingering(score(ns), PROFILE)
+        self.assertIsNotNone(out["p0n0"]["finger"])
+        self.assertIsNotNone(out["p0n1"]["finger"])
+        self.assertEqual(out["p0n2"], dict(finger=None, issue=None, reason="Rhythmus unsicher"))
+
+    def test_fallback_without_timed(self):
+        ns = [note(i, 10 + 20 * i, p, onset=i) for i, p in enumerate([60, 62, 64, 65, 67])]
+        with mock.patch.object(pipeline, "_engine", return_value=None):
+            out = pipeline.fingering(score(ns), PROFILE)
+        self.assertTrue(all(o["finger"] in (1, 2, 3, 4, 5) for o in out.values()))
 
     def test_minimal_mode(self):
         ns = [note(i, 10 + 20 * i, 60 + i, onset=i) for i in range(4)]

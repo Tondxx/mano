@@ -1063,6 +1063,265 @@ def _raster_rests(clean, nohead, vert, pst, hs, stems, bars, blobs):
     return rests
 
 
+# ---------------------------------------------------------------- Vorzeichen, Tonart, Tonhoehe (Rasterweg)
+# Herkunft: Loesung von Claude 2 (Commit 32995350, durations.py): Schluessel- und Vorzeichensuche mit
+# Mittelwertbildern, Vorzeichnung am Zeilenanfang, Versetzungszeichen mit Gueltigkeit bis zum Taktstrich,
+# Aufloesung, daraus MIDI-Tonhoehe. Nur dieser Teil wurde uebernommen (Dauern kommen aus dem Rasterweg oben).
+# Die Mittelwertbilder sind nur aus Entwicklungsstuecken (Emmentaler) gebildet; fremde Notenschriften
+# werden schlechter gelesen.
+
+PITCH_GAP = 12.0
+_PC = (0, 2, 4, 5, 7, 9, 11)
+_ALT = {"sharp": 1, "flat": -1, "natural": 0}
+_PITCH_BOX = {"G": (-1, -56, 31, 34), "F": (-2, -14, 33, 32), "G_change": (-1, -39, 22, 24),
+              "F_change": (-1, -10, 24, 24), "sharp": (-1, -16, 13, 16), "natural": (-1, -16, 9, 16),
+              "flat": (-1, -22, 10, 9)}
+_PITCH_BLOB = (
+    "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"
+)
+_PITCH_TEMPLATES = None
+
+
+def _pitch_templates():
+    global _PITCH_TEMPLATES
+    if _PITCH_TEMPLATES is None:
+        import base64
+        import io
+        import zlib
+        raw = np.load(io.BytesIO(zlib.decompress(base64.b64decode(_PITCH_BLOB))))
+        _PITCH_TEMPLATES = {k.split("__", 1)[1]: raw[k] for k in raw.files if k.startswith("symbols__")}
+    return _PITCH_TEMPLATES
+
+
+def _pitch_ink(page_image, staves):
+    """Tintenbild (bool) auf PITCH_GAP Pixel je Linienabstand, dazu Skalierung."""
+    import cv2 as cv
+    img = np.asarray(page_image)
+    if img.ndim == 3:
+        img = cv.cvtColor(img.astype("uint8"), cv.COLOR_BGR2GRAY)
+    if img.dtype == bool:
+        img = img.astype("uint8") * 255
+    img = img.astype("uint8")
+    if (img > 127).mean() > .5:
+        img = cv.adaptiveThreshold(img, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 33, 22)
+    gap = float(np.median([g for _, g in staves]))
+    f = PITCH_GAP / gap
+    if abs(f - 1) > .04:
+        img = cv.resize(img, None, fx=f, fy=f, interpolation=cv.INTER_AREA)
+    else:
+        f = 1.0
+    return img > 100, f
+
+
+def _pitch_match(band, tpl, thr):
+    import cv2 as cv
+    corr = cv.matchTemplate(band, tpl, cv.TM_CCOEFF_NORMED)
+    mx = cv.dilate(corr, np.ones((13, 9), "uint8"))
+    ys, xs = np.where((corr > thr) & (mx == corr))
+    return [(int(x), int(y), float(corr[y, x])) for x, y in zip(xs, ys)]
+
+
+def _pitch_symbols(ink8, center, gap, tpls):
+    """Schluessel und Vorzeichen eines Systems: (x, step, name, korrelation, breite), nach x sortiert."""
+    top = max(0, int(round(center - 7 * gap)))
+    band = ink8[top:int(round(center + 7 * gap))]
+    found = []
+    for name, tpl in tpls.items():
+        if name not in _PITCH_BOX:
+            continue
+        l, t, _r, _d = _PITCH_BOX[name]
+        thr = .67 if name[0] in "GF" else .70
+        if band.shape[0] < tpl.shape[0] or band.shape[1] < tpl.shape[1]:
+            continue
+        for a, b, c in _pitch_match(band, tpl, thr):
+            step = int(round((center - (top + b - t)) * 2 / gap))
+            if name[0] in "GF":
+                if step != (-2 if name.startswith("G") else 2):
+                    continue
+            elif abs(step) > 10:
+                continue
+            found.append((a - l, step, name, c, tpl.shape[1]))
+    return sorted(found)
+
+
+def _pitch_staff_extent(B, c, g):
+    ok = np.zeros(B.shape[1], int)
+    for k in range(-2, 3):
+        y = int(round(c + k * g))
+        ok += B[y - 1:y + 2].any(axis=0)
+    cols = np.flatnonzero(ok >= 4)
+    if not len(cols):
+        return 0, B.shape[1] - 1
+    return int(cols[0]), int(cols[-1])
+
+
+def _staff_header(syms, left, g, first_note_x):
+    """Schluessel, Vorzeichnung und Versetzungszeichen eines Systems aus den gefundenen Zeichen.
+
+    Gibt dict(clef 'G'|'F'|None, clef_conf, key_raw [(x, step, name, korr, breite)], key_x, changes
+    [(x, 'G'|'F')], accs [Versetzungszeichen]) zurueck. Die Vorzeichnung liegt hinter dem Schluessel,
+    hoechstens (3,9 + 1,2 n) Linienabstaende weit und vor der ersten Note."""
+    clefs = [s for s in syms if s[2][0] in "GF" and s[0] < left + 8 * g]
+    first = max(clefs, key=lambda s: s[3], default=None)
+    events = [s for s in syms if s[2][0] not in "GF"]
+    out = dict(clef=None, clef_conf=.5, key_raw=[], accs=[], changes=[])
+    clef_end = left
+    if first:
+        out["clef"] = "G" if first[2][0] == "G" else "F"
+        out["clef_conf"] = float(first[3])
+        clef_end = first[0] + first[4]
+    n = 0
+    for x, step, name, corr, wd in events:
+        if first and name in _ALT and x > first[0] and x - first[0] < (3.9 + 1.2 * n) * g and x < first_note_x - g:
+            out["key_raw"].append((x, step, name, corr, wd))
+            n += 1
+    key_end = max([clef_end] + [x + wd for x, _, _, _, wd in out["key_raw"]])
+    key_x = {x for x, *_ in out["key_raw"]}
+    out["accs"] = [e for e in events if e[2] in _ALT and e[0] not in key_x]
+    out["changes"] = [(s[0], "G" if s[2][0] == "G" else "F") for s in syms
+                      if s[2].endswith("_change") and first is not None and s[0] > first[0] + 2 * g and s[0] > key_end]
+    return out
+
+
+def _assign_pitches(hdr, members, bars, gap):
+    """Tonhoehe je Kopf. members: Liste dicts x (Pixel im Tintenbild), step (Halbschritte ueber der Mittellinie),
+    wd. bars: Taktstrich-x. Setzt in jedem dict pitch, alter, alter_source, accidental (oder None, wenn kein
+    Schluessel erkannt). Versetzungszeichen gelten bis zum Taktstrich in genau der Notenlage, Aufloesung hebt auf."""
+    clef = {"G": 34, "F": 22}.get(hdr["clef"])
+    key = {}
+    for x, step, name, corr, wd in hdr["key_raw"]:
+        if clef is not None:
+            key[(clef + step) % 7] = _ALT[name]
+    used = set()
+    for h in members:
+        h["accidental"] = None
+    for h in sorted(members, key=lambda h: h["x"]):
+        best = None
+        for k, (x, step, name, corr, wd) in enumerate(hdr["accs"]):
+            if k in used:
+                continue
+            if .3 * gap <= h["x"] - (x + wd) <= 2.6 * gap and step == h["step"]:
+                if best is None or h["x"] - (x + wd) < best[0]:
+                    best = (h["x"] - (x + wd), k, name)
+        if best:
+            used.add(best[1])
+            h["accidental"] = best[2]
+    cur, changes = None, {}
+    for h in sorted(members, key=lambda h: h["x"]):
+        b = sum(1 for bx in bars if bx < h["x"] - 3)
+        if b != cur:
+            cur, changes = b, {}
+        if clef is None:
+            h.update(pitch=None, alter=None, alter_source=None)
+            continue
+        cl = clef
+        for cx, cn in hdr["changes"]:
+            if cx < h["x"] - 5:
+                cl = {"G": 34, "F": 22}[cn]
+        pos = cl + h["step"]
+        if h["accidental"]:
+            changes[pos] = _ALT[h["accidental"]]
+        alter = changes.get(pos, key.get(pos % 7, 0))
+        h["alter"] = alter
+        h["alter_source"] = "Versetzung" if pos in changes else ("Vorzeichnung" if pos % 7 in key else "keine")
+        h["pitch"] = 12 * (pos // 7 + 1) + _PC[pos % 7] + alter
+
+
+def raster_pitches(page_image, heads, staves, bars=None):
+    """Tonhoehe je Kopf aus Schluessel, Vorzeichnung und Versetzungszeichen im Bild (Rasterweg).
+
+    heads: dicts x, y, staff (Seitenpixel); staves: [(center, gap)]; bars: {System: [Taktstrich-x in Seitenpixeln]}.
+    Gibt je Kopf (gleiche Reihenfolge) dict(pitch, alter, alter_source, accidental) oder None zurueck, wenn der
+    Schluessel des Systems nicht erkannt wurde. Verfahren von Claude 2 (Commit 32995350), siehe Abschnittskopf."""
+    staves = _norm_staves(staves)
+    out = [None] * len(heads)
+    if not staves or not heads:
+        return out
+    B, f = _pitch_ink(page_image, staves)
+    ink8 = B.astype("uint8") * 255
+    tpls = _pitch_templates()
+    for si, (c, g) in enumerate(staves):
+        idx = [i for i, h in enumerate(heads) if int(h.get("staff", -1)) == si]
+        if not idx:
+            continue
+        c, g = c * f, g * f
+        members = []
+        for i in idx:
+            y = float(heads[i]["y"]) * f
+            members.append(dict(i=i, x=float(heads[i]["x"]) * f, step=int(round((c - y) * 2 / g))))
+        left, _right = _pitch_staff_extent(B, c, g)
+        hdr = _staff_header(_pitch_symbols(ink8, c, g, tpls), left, g, min(m["x"] for m in members))
+        _assign_pitches(hdr, members, [b * f for b in (bars or {}).get(si, [])], PITCH_GAP)
+        for m in members:
+            if m["pitch"] is not None:
+                out[m["i"]] = dict(pitch=int(m["pitch"]), alter=m["alter"], alter_source=m["alter_source"],
+                                   accidental=m["accidental"])
+    return out
+
+
 # ---------------------------------------------------------------- Einstieg
 
 def annotate(page_image, heads=None, staves=None, page=None, scale=3.0, timesig=None, pickup_ok=False):
@@ -1129,7 +1388,26 @@ def _run(heads, staves, scale, timesig, pickup_ok, vector=None, image=None):
             given = heads[i].get("pitch")
             n["pitch_ok"] = None if n["pitch_check"] is None or given is None else bool(given == n["pitch_check"])
         out["accidentals"] = [dict(staff=si, x=float(x * vector[1]), name=nm.split(".")[1]) for x, y, nm, si in V["acc"]]
+    else:
+        _apply_raster_pitch(out, image, heads, staves)
     return out
+
+
+def _apply_raster_pitch(out, image, heads, staves):
+    """Rasterweg: Tonhoehe je Note aus Schluessel, Vorzeichnung und Versetzungszeichen (raster_pitches) setzen.
+    Fehlt das Ergebnis (Fehler, kein Schluessel), bleibt es bei der Tonhoehe aus heads."""
+    try:
+        found = raster_pitches(image, heads, staves, out.get("bars"))
+    except Exception:  # Zusatzpruefung darf die Dauererkennung nie abbrechen
+        found = [None] * len(heads)
+    for i, n in enumerate(out["notes"]):
+        r = found[i]
+        given = heads[i].get("pitch")
+        n["pitch_given"] = given
+        if r is None:
+            n["pitch"], n["alter_source"] = given, None
+            continue
+        n.update(pitch=r["pitch"], alter=r["alter"], alter_source=r["alter_source"], accidental=r["accidental"])
 
 
 def _pack(heads, events, measures, bars, ts, source, evt_of_head):

@@ -159,7 +159,7 @@ def _read_pages(path):
                     for n in notes:
                         n.update(x=3 * n["x"], y=3 * n["y"], gap=3 * n["gap"])
                     yield dict(gray=gray, notes=notes, staves=[(3 * c, 3 * g) for c, g, *_ in staffs],
-                               method="vector", hint=None)
+                               method="vector", hint=None, page=page)
                     continue
                 except ValueError:
                     pass
@@ -201,13 +201,38 @@ def _estimate_onsets(notes, staves):
     return bool(notes)
 
 
+def _durations():
+    try:
+        mod = importlib.import_module("durations")
+    except ImportError:
+        return None
+    return mod if hasattr(mod, "timeline") else None
+
+
+def _annotate_page(dur, pg, heads, raw_staves, timesig, first_page):
+    """Dauer, Takte, Einsaetze einer Seite. Rueckgabe (res, timeline). Vektorweg nur mit pymupdf-Seite."""
+    page = pg.get("page") if pg.get("method") == "vector" else None
+    res = dur.annotate(None if page is not None else pg["gray"], heads, raw_staves, page=page, scale=3.0,
+                       timesig=timesig, pickup_ok=first_page)
+    return res, dur.timeline(res, raw_staves)
+
+
+def _takte(n):
+    return "1 Takt" if n == 1 else f"{n} Takte"
+
+
 def recognize(path, out_dir, score_id):
     path = Path(path)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     pages = []
     warnings = []
-    estimated = False
+    dur = _durations()
+    if dur is None:
+        warnings.append("Dauererkennung nicht verfügbar: Einsätze wurden aus der Reihenfolge geschätzt.")
+    timesig = None
+    offset = 0  # Beginn der naechsten Seite in Sechzehnteln, fortlaufend
+    unsure_bars = 0
     for idx, pg in enumerate(_read_pages(path)):
         gray = pg["gray"]
         _png(out_dir / f"{idx}.png", gray)
@@ -231,37 +256,56 @@ def recognize(path, out_dir, score_id):
             warnings.append(f"Seite {idx + 1}: keine Noten erkannt.")
         elif len(staves) % 2:
             warnings.append(f"Seite {idx + 1}: ungerade Zahl von Systemen, Hände bitte prüfen.")
+        heads = sorted(pg["notes"], key=lambda n: (n["staff"], n["x"], n["y"]))
+        res = tl = None
+        failed = False
+        if dur is not None and heads and raw:
+            try:
+                res, tl = _annotate_page(dur, pg, heads, raw, timesig, idx == 0)
+            except Exception as exc:  # fremdes Modul darf die Erkennung nicht abbrechen
+                res = tl = None
+                failed = True
+                warnings.append(f"Seite {idx + 1}: Dauererkennung fehlgeschlagen ({type(exc).__name__}), "
+                                "Einsätze wurden aus der Reihenfolge geschätzt.")
         notes = []
-        for n in sorted(pg["notes"], key=lambda n: (n["staff"], n["x"], n["y"])):
-            pitch = n.get("pitch")
+        for i, n in enumerate(heads):
+            rn = res["notes"][i] if res is not None else {}
+            pitch = rn["pitch"] if "pitch" in rn else n.get("pitch")
             pitch = None if pitch is None else int(pitch)
             conf = float(n.get("confidence", 1.0))
+            onset = rn.get("onset")
             notes.append(dict(id=f"p{idx}n{len(notes)}", x=round(float(n["x"]), 1), y=round(float(n["y"]), 1),
-                              staff=int(n["staff"]), pitch=pitch, onset=n.get("onset"),
-                              duration=n.get("duration"), voice=1, confidence=round(conf, 3),
-                              uncertain=bool(pitch is None or conf < 0.9)))
-        if _estimate_onsets(notes, staves):
-            estimated = True
+                              staff=int(n["staff"]), pitch=pitch,
+                              onset=None if onset is None else offset + onset,
+                              duration=rn.get("duration"), voice=int(rn.get("voice") or 1),
+                              confidence=round(conf, 3), uncertain=bool(pitch is None or conf < 0.9),
+                              rhythm_uncertain=onset is None or rn.get("duration") is None))
+        if res is not None:
+            timesig = res.get("timesig") or timesig
+            unsure_bars += sum(1 for m in tl["measures"] if m["uncertain"])
+            if tl["total"] is not None:
+                offset += tl["total"]
+            else:
+                ends = [n["onset"] + (n["duration"] or 1) for n in notes if n["onset"] is not None]
+                offset = max(ends, default=offset)
+        else:
+            _estimate_onsets(notes, staves)
+            for n in notes:
+                n["rhythm_uncertain"] = True
+            if dur is not None and notes and not failed:
+                warnings.append(f"Seite {idx + 1}: Notenlängen fehlen, Einsätze wurden aus der Reihenfolge geschätzt.")
+            for n in notes:
+                n["onset"] += offset
+            offset = max((n["onset"] for n in notes), default=offset) + 1
         for s in staves:
             s.pop("gap", None)
         pages.append(dict(index=idx, image=f"/api/pages/{score_id}/{idx}.png", width=int(w), height=int(h),
                           method=pg["method"], staves=staves, notes=notes))
     if not pages:
         raise RecognitionError("Die Datei enthaelt keine Seiten.")
-    score = dict(id=score_id, title=path.stem, pages=pages, warnings=warnings)
-    try:
-        durations = importlib.import_module("durations")
-        result = durations.annotate(score)
-        if isinstance(result, dict):
-            score = result
-        estimated = any(n.get("duration") is None for p in score["pages"] for n in p["notes"])
-    except ImportError:
-        pass
-    except Exception as exc:  # fremdes Modul darf die Erkennung nicht abbrechen
-        score["warnings"].append(f"Dauererkennung fehlgeschlagen ({type(exc).__name__}).")
-    if estimated:
-        score["warnings"].append("Notenlängen fehlen: Einsätze wurden aus der Reihenfolge geschätzt.")
-    return score
+    if unsure_bars:
+        warnings.append(f"{_takte(unsure_bars)}: Rhythmus unsicher, dort keine Fingersätze.")
+    return dict(id=score_id, title=path.stem, pages=pages, warnings=warnings)
 
 
 def _engine():
@@ -275,8 +319,32 @@ def _engine():
 _REASONS = {"span": "Griff zu weit für dein Handprofil", "count": "Mehr als fünf Töne gleichzeitig"}
 
 
-def fingering(score, profile, mode="all"):
+def _suggest_old(items, hand, prof, mode):
+    """Rueckfall ohne timed.py: Anschlaege nach Einsatz gruppiert, fingering.suggest. -> {note id: Ergebnis}"""
     import fingering as engine
+    items = sorted(items, key=lambda t: (t[0], t[1]["staff"],
+                                         t[1]["onset"] if t[1].get("onset") is not None else -1, t[1]["x"]))
+    events, last = [], None
+    for page_i, n in items:
+        key = (page_i, n["staff"], n["onset"]) if n.get("onset") is not None else None
+        if key is not None and key == last:
+            events[-1].setdefault(n["pitch"], []).append(n["id"])
+        else:
+            events.append({n["pitch"]: [n["id"]]})
+        last = key
+    pitches = [sorted(e) for e in events]
+    res = engine.suggest(pitches, hand, int(prof["max"]), int(prof["comfortable"]), mode)
+    out = {}
+    for ev, ps, r in zip(events, pitches, res):
+        issue = r.get("issue")
+        fingers = r.get("fingers") or [None] * len(ps)
+        for p, f in zip(ps, fingers):
+            for nid in ev[p]:
+                out[nid] = dict(finger=f, issue=issue, reason=_REASONS.get(issue))
+    return out
+
+
+def fingering(score, profile, mode="all"):
     out = {}
     hands = {"R": [], "L": []}
     for page in score["pages"]:
@@ -286,39 +354,21 @@ def fingering(score, profile, mode="all"):
                 out[n["id"]] = dict(finger=None, issue=None, reason="Erkennung unsicher")
                 continue
             out[n["id"]] = dict(finger=None, issue=None, reason=None)
-            hand = hand_of.get(n["staff"], _hand(n["staff"]))
-            hands[hand].append((page["index"], n))
+            hands[hand_of.get(n["staff"], _hand(n["staff"]))].append((page["index"], n))
     timed = _engine()
     for hand, items in hands.items():
         if not items:
             continue
-        items.sort(key=lambda t: (t[0], t[1]["staff"],
-                                  t[1]["onset"] if t[1].get("onset") is not None else -1, t[1]["x"]))
-        events = []  # je Anschlag: dict pitch -> [note ids]
-        last = None
-        for page_i, n in items:
-            key = (page_i, n["staff"], n["onset"]) if n.get("onset") is not None else None
-            if key is not None and key == last:
-                events[-1].setdefault(n["pitch"], []).append(n["id"])
-            else:
-                events.append({n["pitch"]: [n["id"]]})
-            last = key
         prof = profile[hand]
-        pitches = [sorted(e) for e in events]
-        args = (pitches, hand, int(prof["max"]), int(prof["comfortable"]), mode)
-        if timed is not None:
-            try:
-                res = timed(*args)
-            except TypeError:
-                res = engine.suggest(*args)
-        else:
-            res = engine.suggest(*args)
-        for ev, ps, r in zip(events, pitches, res):
-            issue = r.get("issue")
-            fingers = r.get("fingers") or [None] * len(ps)
-            for p, f in zip(ps, fingers):
-                for nid in ev[p]:
-                    out[nid] = dict(finger=f, issue=issue, reason=_REASONS.get(issue))
+        if timed is None:
+            out.update(_suggest_old(items, hand, prof, mode))
+            continue
+        # Reihenfolge egal: suggest_timed sortiert nach Einsatz. Rhythmus unsicher (onset None) -> kein Finger.
+        notes = [dict(onset=n.get("onset"), duration=n.get("duration"), pitch=n["pitch"], voice=n.get("voice", 1))
+                 for _p, n in items]
+        res = timed(notes, hand, int(prof["max"]), int(prof["comfortable"]), mode)
+        for (_p, n), r in zip(items, res):
+            out[n["id"]] = dict(finger=r.get("finger"), issue=r.get("issue"), reason=r.get("reason"))
     return out
 
 

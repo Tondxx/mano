@@ -222,5 +222,75 @@ class Timeline(unittest.TestCase):
         self.assertIs(durations.annotate(score), score)
 
 
+class RasterPitch(unittest.TestCase):
+    """Vorzeichen, Tonart und Tonhoehe im Rasterweg (Verfahren von Claude 2, siehe durations.py)."""
+
+    def sym(self, img, name, x, step):
+        """Zeichnet das Mittelwertbild von Schluessel/Vorzeichen so, dass sein Anker auf (x, step) liegt."""
+        tpl = durations._pitch_templates()[name]
+        l, t, _r, _d = durations._PITCH_BOX[name]
+        y = int(round(C - step * G / 2)) + t
+        h, w = tpl.shape
+        x0 = x - l
+        img[y:y + h, x0:x0 + w] = np.minimum(img[y:y + h, x0:x0 + w], np.where(tpl > 127, 0, 255).astype(np.uint8))
+
+    def clef(self, img, name="G"):
+        self.sym(img, name, 30, -2 if name == "G" else 2)
+
+    def nh(self, img, x, step):
+        return head(img, x, int(round(C - step * G / 2)), True)
+
+    def pitches(self, img, hs):
+        return [n["pitch"] for n in run(img, hs, timesig=(4, 4))["notes"]]
+
+    def test_clef_and_pitch(self):
+        img = blank()
+        self.clef(img)
+        self.assertEqual(self.pitches(img, [self.nh(img, 150, 0), self.nh(img, 200, -2)]), [71, 67])  # H4, G4
+
+    def test_bass_clef(self):
+        img = blank()
+        self.clef(img, "F")
+        self.assertEqual(self.pitches(img, [self.nh(img, 150, 0), self.nh(img, 200, 2)]), [50, 53])  # D3, F3
+
+    def test_accidental_lasts_until_barline(self):
+        img = blank()
+        self.clef(img)
+        bar(img, 400)
+        self.sym(img, "sharp", 120, 1)
+        hs = [self.nh(img, 150, 1), self.nh(img, 230, 1), self.nh(img, 330, -2), self.nh(img, 450, 1)]
+        r = run(img, hs, timesig=(4, 4))
+        self.assertEqual([n["pitch"] for n in r["notes"]], [73, 73, 67, 72])
+        self.assertEqual([n["alter_source"] for n in r["notes"]][:2], ["Versetzung", "Versetzung"])
+        self.assertEqual(r["notes"][3]["alter"], 0)
+
+    def test_natural_cancels_accidental(self):
+        img = blank()
+        self.clef(img)
+        self.sym(img, "sharp", 120, 1)
+        self.sym(img, "natural", 230, 1)
+        self.assertEqual(self.pitches(img, [self.nh(img, 150, 1), self.nh(img, 260, 1)]), [73, 72])
+
+    def test_flat_before_note(self):
+        img = blank()
+        self.clef(img)
+        self.sym(img, "flat", 120, 2)
+        self.assertEqual(self.pitches(img, [self.nh(img, 150, 2), self.nh(img, 230, 2)]), [73, 73])
+
+    def test_key_signature_applies_in_all_octaves(self):
+        img = blank()
+        self.clef(img)
+        self.sym(img, "sharp", 70, 4)   # Kreuz auf F5
+        r = run(img, [self.nh(img, 200, 4), self.nh(img, 260, -3)], timesig=(4, 4))
+        self.assertEqual([n["pitch"] for n in r["notes"]], [78, 66])
+        self.assertTrue(all(n["alter_source"] == "Vorzeichnung" for n in r["notes"]))
+
+    def test_without_clef_keeps_given_pitch(self):
+        img = blank()
+        h = self.nh(img, 150, 0)
+        h["pitch"] = 60
+        self.assertEqual(self.pitches(img, [h]), [60])
+
+
 if __name__ == "__main__":
     unittest.main()

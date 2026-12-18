@@ -1,6 +1,6 @@
 # Dauer, Pausen, Takte: Ergebnisse (Auftrag 3a)
 
-Code: packages/recognition/durations.py, Tests: tests/unit/test_durations.py (15 Tests, synthetische Bilder, ohne .local). pipeline.py ist unverändert.
+Code: packages/recognition/durations.py, Tests: tests/unit/test_durations.py (synthetische Bilder, ohne .local). pipeline.recognize nutzt annotate/timeline seit dem Einbau (Abschnitt unten).
 
 ## Schnittstelle für pipeline.py
 
@@ -24,7 +24,7 @@ Eingaben genau wie in pipeline.py `_read_pages`:
 | timesig | `(n, d)` der Vorseite (`res["timesig"]`), sonst Glyphen (Ziffern/C) | wie links; Raster liest die Taktart nicht aus dem Bild, sondern schätzt sie (häufigste Taktsumme, mindestens 3 Takte, 60 % Mehrheit) |
 | pickup_ok | `True` nur für Seite 0 (erster Takt darf Auftakt sein) | gleich |
 
-Wichtig: `annotate(score_dict)` (alter Aufruf in `pipeline.recognize`) gibt das Dict unverändert zurück, bis die neue Signatur eingebaut ist.
+Der alte Aufruf `annotate(score_dict)` gibt das Dict unverändert zurück (nur noch Übergangsregel, pipeline nutzt ihn nicht mehr).
 
 Ausgabe `res` (Reihenfolge von `res["notes"]` = Reihenfolge von `heads`):
 
@@ -92,7 +92,35 @@ Das Raster verfehlt also Dauern lieber sichtbar (unsicherer Takt, confidence ≤
 - Zwei Stimmen mit gemeinsamem Hals (691, Seite 2, drittes System), zwei Stimmen mit gleicher Halsrichtung (218), nicht gezeichnete (unsichtbare) Pausen: Takt wird als unsicher gemeldet, nicht korrigiert.
 - Vorschlagsnoten im Vektorweg: erkannt (kleine Glyphen) und ohne Dauer. Im Raster nicht unterschieden.
 - Taktart im Raster nicht lesbar; Schätzung aus Taktsummen, 3/4 und 6/8 sind gleich lang und nicht zu unterscheiden. Ohne Mehrheit bleibt alles unsicher.
-- Wiederholungszeichen, Klammern 1 und 2, 8va-Klammern (Oktavfehler in 214, 20 Köpfe) und Tonartwechsel innerhalb einer Zeile werden nicht gelesen. Das Vorzeichen-Verhalten (Taktgültigkeit, Oktave) stammt weiter aus lab/vector_score.py und lab/raster_pitch.py; durations.py prüft es im Vektorweg nur nach (`pitch_ok`).
+- Wiederholungszeichen, Klammern 1 und 2, 8va-Klammern (Oktavfehler in 214, 20 Köpfe) und Tonartwechsel innerhalb einer Zeile werden nicht gelesen. Vektorweg: Vorzeichen stammen aus lab/vector_score.py, durations.py prüft sie nur nach (`pitch_ok`). Rasterweg: siehe Abschnitt Tonhöhe.
 - Ganzpause gilt als ganzer Takt (richtig für alle Taktarten); eine Ganzpause als Dauer 16 in Takten mit anderer Länge wird nie angenommen.
 - Takte von Seite zu Seite (Auftakt hinten, Wiederholung) werden nur innerhalb der Seite ergänzt. Bei Folgeseiten `timesig` weiterreichen.
 - Spätere Zielwerte nach A6 waren vorab nicht festgelegt; diese Messung ist nur eine Bestandsaufnahme.
+
+## Einbau in pipeline.py und Tonhöhe im Rasterweg
+
+**Tonhöhe (Rasterweg)**: `raster_pitches()` in durations.py übernimmt von Claude 2 (Commit 32995350) nur die Vorzeichenlogik: Schlüssel und Vorzeichen per Mittelwertbild suchen, Vorzeichnung am Zeilenanfang (Oktaven-unabhängig), Versetzungszeichen gelten bis zum Taktstrich in genau der Lage, Auflösung hebt auf, Schlüsselwechsel, daraus MIDI. Taktstriche kommen aus dem Dauerweg (`res["bars"]`). `annotate` setzt im Rasterweg `notes[i]["pitch"]`, `alter`, `alter_source` ('Versetzung'|'Vorzeichnung'|'keine') und `accidental`; ohne erkannten Schlüssel bleibt die Tonhöhe aus `heads` und `alter_source` ist None. pipeline.recognize übernimmt `pitch` aus dieser Antwort. Die Mittelwertbilder sind nur aus Entwicklungsstücken (Emmentaler) gebildet.
+
+| Tonhöhe richtig (Köpfe, Wahrheit = Vektorwert) | vorher (lab/raster_pitch) | nachher |
+|---|---|---|
+| Prüftitel Scan | 1445 von 1455 | 1455 von 1455 |
+| Prüftitel Foto | 1449 von 1454 | 1450 von 1454 |
+| Entwicklung Scan | 3361 von 3398 | 3393 von 3398 |
+| Entwicklung Foto | 2483 von 2493 | 2492 von 2493 |
+
+Nie schlechter. Messskript: .local/arbeit/einbau/pitch_new.py.
+
+**Gegenprobe der Dauer mit der Heuristik von Claude 2: nicht eingebaut.** Die Rasterdauer von L meldet als sicher (confidence >= 0,9, Takt nicht unsicher): Prüftitel Scan 1135 von 1351 Noten (0 falsch), Prüftitel Foto 889 von 1349 (0 falsch); Entwicklung Scan 1394 von 2255 (0 falsch), Entwicklung Foto 888 von 1486 (4 falsch). Es gibt also kaum falsch-sichere Noten, die eine Gegenprobe abfangen könnte, aber 4 von 888 im schwersten Fall. Die C2-Dauer meldet selbst weniger sichere Noten (Prüftitel Foto 711 von 1349 = 52,7 %), eine Schnittmenge läge darunter und damit nahe oder unter der 50-%-Grenze, und der Einbau brauchte die gesamte C2-Auswertung (Hals, Balken, Pausen, rund 600 Zeilen) zusätzlich. Messskript: .local/arbeit/einbau/sure_stat.py.
+
+**pipeline.recognize**: je Seite `annotate` (Vektorweg mit pymupdf-Seite, sonst Raster; `timesig` von Seite zu Seite, `pickup_ok` nur Seite 0), dann `timeline`. `onset` läuft über Seiten fortlaufend (Seitenoffset = Summe der Taktlängen der Seite davor; bei unbekannter Länge ab dem Ende der letzten bekannten Note). Pausen werden nicht ausgegeben. Je Note `duration`, `voice`, `rhythm_uncertain` (onset oder duration None); `uncertain` bleibt reine Erkennungsunsicherheit (Tonhöhe fehlt oder Kopf-confidence < 0,9). warnings: "N Takte: Rhythmus unsicher, dort keine Fingersätze." Die x-Schätzung der Einsätze gilt nur noch als Rückfall (Dauererkennung fehlt oder scheitert), mit Warnung, und setzt `rhythm_uncertain`.
+
+**pipeline.fingering**: `suggest_timed` je Hand mit dict-Noten (onset, duration, pitch, voice), Ergebnis je Note-id. Noten mit onset None bekommen Finger None und "Rhythmus unsicher", unsichere Erkennung bleibt "Erkennung unsicher". Rückfall auf `fingering.suggest` nur bei ImportError von timed.
+
+**Ende-zu-Ende ohne Server** (Skript .local/arbeit/einbau/e2e.py, Ausgaben .local/arbeit/einbau/):
+
+| Quelle | Noten | mit onset | Takte unsicher | Fingersatz-Issues | Laufzeit |
+|---|---|---|---|---|---|
+| melodie.pdf (Vektorweg, 1 Seite) | 254 | 168 (66 %) | 22 | 0 | annotate 0,05 s, gesamt 0,2 s |
+| 2b/foto.jpg (Raster, 1 Seite) | 254 | 233 (92 %) | 3 | 0 | annotate 0,37 s, gesamt 1,3 s |
+
+Erste Zeile melodie (rechte Hand): E5-D5-C5-H4 (Viertel, Finger 5-4-3-2), dann Achtel A4-C5-H4-D5 (Finger 1-3-2-5) und Viertel C5-G4 (4, 1), danach G5-F5-E5-C5. Der gedruckte Finger 5 auf E5 stimmt, der Lauf 5-4-3-2-1 ist natürlich. Der vierte Takt (H-A-Fis-G) hat laut Summe 18 statt 16 Sechzehntel (Vektorweg: vermutlich Vorschlag oder Ornament) und bekommt deshalb keinen Fingersatz.

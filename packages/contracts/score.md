@@ -1,4 +1,4 @@
-# Datenvertrag Stück (Score) und lokale API
+﻿# Datenvertrag Stück (Score) und lokale API
 
 Gilt für packages/recognition/pipeline.py, apps/server/server.py und apps/web. JSON, UTF-8.
 
@@ -20,11 +20,12 @@ Gilt für packages/recognition/pipeline.py, apps/server/server.py und apps/web. 
           "x": 412.5, "y": 344.0,        // Kopfmitte in Seitenpixeln
           "staff": 0,
           "pitch": 64 | null,            // MIDI, null = unbekannt
-          "onset": 12 | null,            // Zeiteinheiten (Sechzehntel = 1) ab Seitenanfang, null = unbekannt
+          "onset": 12 | null,            // Sechzehntel = 1, fortlaufend über alle Seiten, null = unbekannt
           "duration": 4 | null,
-          "voice": 1,
+          "voice": 1 | 2,
           "confidence": 0.0..1.0,
-          "uncertain": true | false      // confidence < 0.9 oder pitch null
+          "uncertain": true | false,     // confidence < 0.9 oder pitch null
+          "rhythm_uncertain": true | false // Takt mit unsicherem Rhythmus, dort kein Fingersatz
         }
       ]
     }
