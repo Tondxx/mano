@@ -14,6 +14,9 @@ AREAS = {"design": ("apps/web", "packages/design-system", "packages/score-render
          "qa": ("tests/regression", "tests/integration", "tests/musical", "docs/reviews")}
 ROLES = list(AREAS)
 
+def enabled(role):
+    return role != "qa" or (LOCAL/"google-active").is_file()
+
 def check(ok, msg):
     if not ok:
         raise ValueError(msg)
@@ -82,6 +85,7 @@ def job(c,i):
     return row
 
 def add(c,a):
+    check(enabled(a.role),"Google ist pausiert")
     check(0<len(a.goal)<=1500 and 1<=len(a.out)<=4,"Ziel bis 1500 Zeichen, 1–4 Ergebnisse")
     for n in a.out: validate(n,a.role)
     for n in a.read: validate(n)
@@ -107,6 +111,7 @@ def context(j, base):
             'vollständigem neuem Dateiinhalt als Zeichenkette. Kein Markdown-Rahmen. '+data)
 
 def generate(role,prompt):
+    check(enabled(role),"Google ist pausiert")
     with tempfile.TemporaryDirectory() as tmp:
         result=Path(tmp)/"answer"
         if role=="design":
@@ -133,6 +138,7 @@ def worker(i,provider=generate):
 def process(c,i,provider):
     j=job(c,i)
     role=j["role"]
+    check(enabled(role),"Google ist pausiert")
     p=tree(role)
     with c:
         c.execute("BEGIN IMMEDIATE")
@@ -214,7 +220,7 @@ def dispatch(provider=generate):
     c=db()
     queue={}
     for j in c.execute("SELECT * FROM jobs WHERE state='offen' ORDER BY id"):
-        if ready(c,j): queue.setdefault(j["role"],j["id"])
+        if enabled(j["role"]) and ready(c,j): queue.setdefault(j["role"],j["id"])
     c.close()
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
         futures={pool.submit(worker,i,provider):i for i in queue.values()}
@@ -226,7 +232,9 @@ def status():
     c=db()
     if (LOCAL/"desktop").exists(): print("Claude Dev per Desktop. Rückgabe mit python team.py collect")
     print("Freie lokale Starts (5h / 7 Tage)")
-    for r in ROLES: print(r,*remaining(c,r))
+    for r in ROLES:
+        if enabled(r): print(r,*remaining(c,r))
+        else: print("Google pausiert")
     for j in c.execute("SELECT * FROM jobs WHERE state NOT IN ('fertig','archiviert')"):
         print(j["id"],j["role"],j["state"],j["goal"][:100],j["note"],"nach",j["deps"])
     for row in c.execute("SELECT id,role,problem FROM feedback WHERE solution=''"): print("Feedback",*row)
@@ -245,7 +253,8 @@ def accept(c,i):
     with c: c.execute("UPDATE jobs SET state='fertig' WHERE id=?",(i,))
 
 def smoke():
-    print("Je ein echter Modellaufruf pro Rolle, nur erfundene Testdaten. Verbraucht Kontingent.")
+    roles=[r for r in ROLES if enabled(r) and not (r=="dev" and (LOCAL/"desktop").exists())]
+    print("Echter Modelltest für", ", ".join(roles), "– verbraucht Kontingent.")
     if input("Mit TEST starten: ").strip()!="TEST": return
     c=db()
     def probe(r):
@@ -257,7 +266,7 @@ def smoke():
         data=generate(r,'Keine Tools. Antworte nur mit diesem JSON-Objekt {"test.md":"OK"}')
         check(data=={"test.md":"OK"},"Antwortformat")
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
-        futures={pool.submit(probe,r):r for r in ROLES}
+        futures={pool.submit(probe,r):r for r in roles}
         for f,r in futures.items():
             e=f.exception()
             print(r,"OK" if not e else str(e)[:160] if isinstance(e,ValueError) else type(e).__name__)
@@ -266,7 +275,7 @@ def smoke():
 def menu():
     while True:
         print("\nNOTEN    1 Claude Lead anmelden    2 Claude Dev anmelden")
-        print("         3 Google anmelden         4 Zugänge prüfen")
+        print("         3 Google anmelden         4 Zugänge prüfen" if enabled("qa") else "         Google pausiert           4 Zugänge prüfen")
         print("         5 Projektleitung öffnen   6 Lokaler Status")
         print("         7 Verbindungstest mit KI  0 Ende")
         key=input("> ").strip()
@@ -274,12 +283,12 @@ def menu():
         if key in ("1","2","5"):
             role="dev" if key=="2" else "lead"
             subprocess.run([CLAUDE]+(["auth","login"] if key!="5" else []),env=env(role),cwd=ROOT)
-        if key=="3":
+        if key=="3" and enabled("qa"):
             subprocess.run([AGY,"login"],env=env("qa"))
             subprocess.run([AGY,"usage"],env=env("qa"))
         if key=="4":
             accounts=[]
-            for role in ["lead","dev"]:
+            for role in ([] if (LOCAL/"desktop").exists() else ["lead","dev"]):
                 try:
                     info=auth(role)
                     print(role,info.get("authMethod"),info.get("subscriptionType"))
@@ -288,7 +297,7 @@ def menu():
             if len(accounts)==2 and accounts[0] and accounts[0]==accounts[1]:
                 print("Achtung, beide Profile verwenden dasselbe Konto.")
             subprocess.run(["codex","login","status"],env=env("design"))
-            subprocess.run([AGY,"usage"],env=env("qa"))
+            if enabled("qa"): subprocess.run([AGY,"usage"],env=env("qa"))
         if key=="6": status()
         if key=="7": smoke()
 

@@ -2,6 +2,7 @@ import json, tempfile, shutil, unittest, threading
 from pathlib import Path
 from types import SimpleNamespace
 import team as t
+from unittest.mock import patch
 
 class Pipeline(unittest.TestCase):
     def setUp(self):
@@ -48,7 +49,16 @@ class Pipeline(unittest.TestCase):
         self.assertEqual((t.ROOT/"apps/api/probe.md").read_text().strip(),"ok")
         self.assertEqual(t.remaining(self.c,"dev"),[5,29])
 
+    def test_google_paused(self):
+        (t.LOCAL/"desktop").touch()
+        with self.assertRaisesRegex(ValueError,"pausiert"): self.add("qa")
+        with patch("builtins.input",side_effect=["3","4","7","TEST","0"]), patch.object(t.subprocess,"run") as run, patch.object(t,"generate",return_value={"test.md":"OK"}) as generate:
+            t.menu()
+            self.assertEqual([x.args[0][0] for x in run.call_args_list],["codex"])
+            self.assertEqual([x.args[0] for x in generate.call_args_list],["design"])
+
     def test_parallel(self):
+        (t.LOCAL/"google-active").touch()
         barrier=threading.Barrier(3)
         def fake(r,p):
             barrier.wait(timeout=15)
