@@ -1,6 +1,6 @@
 # Noten · Phase 0
 ## Claude Desktop mit zwei bereits angemeldeten Fenstern
-Im Reiter Code lokal arbeiten und jeweils direkt den angegebenen Ordner öffnen, ohne zusätzlichen Git-Worktree. In Fenster 1 ist es noten, in Fenster 2 noten-dev. Jeweils CLAUDE.md lesen lassen. Die lokale Markierung .local/desktop aktiviert die Übergabe per Datei. Auf „Weiter“ bearbeitet Fenster 2 einen bereitgestellten Auftrag. Danach in Fenster 1 „Weiter“ sagen. Die Leitung sammelt das Ergebnis ein und prüft es. Die Fenster starten einander nicht. Kein automatisches Abfragen und kein Zugriff auf Anmeldedaten. Für eine spätere Rückkehr zum CLI-Betrieb zuerst Desktop-Aufträge abschließen und die Markierung umbenennen.
+Im Reiter Code lokal arbeiten und jeweils direkt den angegebenen Ordner öffnen, ohne zusätzlichen Git-Worktree. In Fenster 1 ist es noten, in Fenster 2 noten/team/noten-dev. Jeweils CLAUDE.md lesen lassen. Die lokale Markierung .local/desktop aktiviert die Übergabe per Datei. Auf „Weiter“ bearbeitet Fenster 2 einen bereitgestellten Auftrag. Danach in Fenster 1 „Weiter“ sagen. Die Leitung sammelt das Ergebnis ein und prüft es. Die Fenster starten einander nicht. Kein automatisches Abfragen und kein Zugriff auf Anmeldedaten. Für eine spätere Rückkehr zum CLI-Betrieb zuerst Desktop-Aufträge abschließen und die Markierung umbenennen.
 
 ## Optionaler CLI-Betrieb
 Doppelklick auf **Start.cmd** im Ordner noten. Python 3.11 und Git sind vorhanden. Keine zusätzlichen Python-Pakete nötig.
@@ -13,7 +13,7 @@ Doppelklick auf **Start.cmd** im Ordner noten. Python 3.11 und Git sind vorhande
 5. Taste 5 öffnet Claude Code im Hauptprojekt. Projektordner bei Bedarf bestätigen. Erster Auftrag etwa „Lies docs/leitung.md, prüfe Phase 0 und melde mir offene Punkte. Noch keine App bauen.“ Mit /exit zurück zum Menü.
 
 ## Betrieb
-- main ist der Schreibtisch der Projektleitung. Die drei benachbarten Git-Worktrees noten-design, noten-dev und noten-qa gehören den anderen Rollen. Nur im Hauptordner steuern. Keine separaten Chats nötig.
+- main ist der Schreibtisch der Projektleitung. Die drei Git-Worktrees unter team/ noten-design, noten-dev und noten-qa gehören den anderen Rollen. Nur im Hauptordner steuern. Im Desktop-Modus bleibt Account 2 im eigenen Arbeitsbereich.
 - python team.py status zeigt die lokale Warteschlange und offene Rückmeldungen. Die SQLite-Datei .local/team.db ist nur lokal. Bei einem Umzug separat sichern, wenn alle Prozesse beendet sind. Git enthält die langfristigen Regeln und die Software. Kein Remote und kein Hintergrunddienst.
 - Aufträge und Abnahme siehe docs/leitung.md. Ein Aufruf von run startet eine Runde. Die Leitung entscheidet über Prüfungen und Folgeaufträge. archive ID verwirft einen Auftrag aus der Warteschlange und bewahrt fertige Vorschläge auf einem Archivbranch. Abhängige Aufträge dann neu planen.
 - Automatisierte Rollen liefern kleine vollständige Textdateien als JSON. Der lokale Prozess schreibt nach Pfadprüfung in den jeweiligen Worktree. Die Rollen erhalten nur gewählte Dateien, bisherige Zieltexte, Aufgabe und Regeln als Prompt. CLI-eigene Einstellungen und Anmeldeverfahren bleiben anbieterabhängig. Nur unkritische Daten verwenden. Kein automatischer Testlauf von generiertem Code.

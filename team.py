@@ -35,7 +35,7 @@ def db():
     return c
 
 def tree(role):
-    return ROOT.parent / (ROOT.name + "-" + role)
+    return ROOT / "team" / ("noten-" + role)
 
 def setup():
     for role in ROLES:

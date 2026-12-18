@@ -21,6 +21,9 @@ class Pipeline(unittest.TestCase):
         t.git("add",".")
         t.git("commit","-m","Test")
         t.setup()
+        for role in t.ROLES:
+            self.assertEqual(t.tree(role).parent, t.ROOT/"team")
+        self.assertEqual(t.git("status","--porcelain"),"")
         self.c=t.db()
         self.addCleanup(self.c.close)
 
