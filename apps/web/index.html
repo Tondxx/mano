@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mano – Klavierhilfe</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="logo" viewBox="0 0 64 44">
+      <path d="M2 40 L10 4 Q11 2 13 2 H19 Q21 2 20.600 4 L15 40 Z" fill="currentColor"/>
+      <path d="M22 2 H31 V30 Q31 32 29 32 H26 V40 H22 Z" fill="currentColor"/>
+      <path d="M33 2 H42 V40 H33 Z" fill="currentColor"/>
+      <path d="M44 2 H50 Q52 2 52.500 4 L62 40 H48 Z" fill="currentColor"/>
+    </symbol>
+    <symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 13V5.500a1.500 1.500 0 0 1 3 0V11m0-6.500v-1a1.500 1.500 0 0 1 3 0V11m0-5.500a1.500 1.500 0 0 1 3 0V13m0-4.500a1.500 1.500 0 0 1 3 0V15a7 7 0 0 1-7 7h-1.200a7 7 0 0 1-5.600-2.800L3.500 15.500a1.600 1.600 0 0 1 2.500-2L8 15.500"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.400 15a1.700 1.700 0 0 0 .3 1.900l.1.100a2 2 0 1 1-2.800 2.800l-.1-.1a1.700 1.700 0 0 0-1.900-.3 1.700 1.700 0 0 0-1 1.500V21a2 2 0 1 1-4 0v-.1a1.700 1.700 0 0 0-1.100-1.500 1.700 1.700 0 0 0-1.900.3l-.1.100a2 2 0 1 1-2.800-2.800l.1-.1a1.700 1.700 0 0 0 .3-1.900 1.700 1.700 0 0 0-1.500-1H3a2 2 0 1 1 0-4h.1a1.700 1.700 0 0 0 1.500-1.100 1.700 1.700 0 0 0-.3-1.900l-.1-.1a2 2 0 1 1 2.800-2.800l.1.100a1.700 1.700 0 0 0 1.900.3H9a1.700 1.700 0 0 0 1-1.500V3a2 2 0 1 1 4 0v.1a1.700 1.700 0 0 0 1 1.500 1.700 1.700 0 0 0 1.900-.3l.1-.1a2 2 0 1 1 2.800 2.800l-.1.100a1.700 1.700 0 0 0-.3 1.900V9a1.700 1.700 0 0 0 1.500 1H21a2 2 0 1 1 0 4h-.1a1.700 1.700 0 0 0-1.500 1z"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h2.500l1.500-2h6l1.500 2H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.500"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.500" height="6.500" rx="1.200"/><rect x="13.500" y="4" width="6.500" height="6.500" rx="1.200"/><rect x="4" y="13.500" width="6.500" height="6.500" rx="1.200"/><rect x="13.500" y="13.500" width="6.500" height="6.500" rx="1.200"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4.500 3 7.800 7 9 4-1.200 7-4.500 7-9V6z"/><path d="m8.800 12 2.400 2.400L15.500 10"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.300" fill="currentColor"/><circle cx="12" cy="12" r="1.300" fill="currentColor"/><circle cx="19" cy="12" r="1.300" fill="currentColor"/></symbol>
+  </defs>
+</svg>
+
+<!-- ===================== BIBLIOTHEK ===================== -->
+<div id="view-library" class="view" aria-label="Bibliothek">
+  <header class="topbar">
+    <a class="brand" href="#" data-go="library" aria-label="Mano, Startseite">
+      <svg class="logo" aria-hidden="true"><use href="#logo"/></svg>
+      <span class="brand-name">Mano</span>
+    </a>
+    <div class="top-actions">
+      <button class="link-btn" type="button" data-toast="Das Handprofil findest du beim Lesen in der Seitenleiste."><svg class="ic"><use href="#i-hand"/></svg><span>Mein Handprofil</span></button>
+      <span class="vsep" aria-hidden="true"></span>
+      <button class="icon-btn" type="button" aria-label="Einstellungen" data-toast="Einstellungen kommen in der nächsten Version."><svg class="ic"><use href="#i-gear"/></svg></button>
+    </div>
+  </header>
+
+  <main class="lib-main">
+    <div class="title-row">
+      <h1>Meine Noten</h1>
+      <div class="btn-row">
+        <button class="btn btn-primary" type="button" data-toast="Kommt in der nächsten Version"><svg class="ic"><use href="#i-upload"/></svg>PDF hochladen</button>
+        <button class="btn btn-outline" type="button" data-toast="Kommt in der nächsten Version"><svg class="ic"><use href="#i-camera"/></svg>Foto aufnehmen</button>
+      </div>
+    </div>
+
+    <section class="banner" aria-label="Zuletzt geöffnet">
+      <svg class="banner-art" viewBox="0 0 900 300" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+        <defs>
+          <linearGradient id="bg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0f2a20"/><stop offset=".45" stop-color="#14382b"/><stop offset="1" stop-color="#0a1d15"/></linearGradient>
+          <radialGradient id="glow" cx=".55" cy=".25" r=".6"><stop offset="0" stop-color="#d9b86a" stop-opacity=".45"/><stop offset="1" stop-color="#d9b86a" stop-opacity="0"/></radialGradient>
+          <linearGradient id="key" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6efdc"/><stop offset="1" stop-color="#cfc3a4"/></linearGradient>
+          <linearGradient id="blk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2b2b"/><stop offset="1" stop-color="#050505"/></linearGradient>
+          <linearGradient id="brass" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8a6a2c"/><stop offset=".5" stop-color="#e2c27a"/><stop offset="1" stop-color="#8a6a2c"/></linearGradient>
+        </defs>
+        <rect width="900" height="300" fill="url(#bg)"/>
+        <rect width="900" height="300" fill="url(#glow)"/>
+        <g opacity=".5"><rect x="360" y="40" width="150" height="100" rx="3" fill="#e9dfc4" transform="rotate(-6 435 90)"/><path d="M380 62h50M380 74h50M380 86h50M380 98h50M440 62h50M440 74h50M440 86h50M440 98h50" stroke="#6b6350" stroke-width="1.200" transform="rotate(-6 435 90)"/></g>
+        <g transform="translate(380 175) skewX(-16)">
+          <rect x="0" y="-6" width="640" height="14" fill="url(#brass)"/>
+          <g id="keys"></g>
+        </g>
+        <rect x="0" y="262" width="900" height="38" fill="#050d09" opacity=".6"/>
+      </svg>
+      <div class="banner-text">
+        <p class="eyebrow">Zuletzt geöffnet</p>
+        <h2>Morgenlied</h2>
+        <p class="banner-sub">Seite 1 von 3</p>
+        <button class="btn btn-light" type="button" data-open="morgenlied">Weiterspielen<svg class="ic"><use href="#i-arrow"/></svg></button>
+      </div>
+    </section>
+
+    <div class="lib-head">
+      <h2 class="lib-title">Bibliothek</h2>
+      <div class="lib-tools">
+        <label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input id="search" type="search" placeholder="Suchen" aria-label="Stücke suchen" autocomplete="off"></label>
+        <div class="seg seg-dark" role="group" aria-label="Darstellung">
+          <button type="button" id="mode-grid" aria-pressed="true" aria-label="Kacheln"><svg class="ic"><use href="#i-grid"/></svg></button>
+          <button type="button" id="mode-list" aria-pressed="false" aria-label="Liste"><svg class="ic"><use href="#i-list"/></svg></button>
+        </div>
+      </div>
+    </div>
+
+    <ul id="cards" class="cards" aria-label="Meine Stücke"></ul>
+    <p id="empty" class="empty" hidden>Nichts gefunden. Probiere einen anderen Suchbegriff.</p>
+  </main>
+</div>
+
+<!-- ===================== LESEANSICHT ===================== -->
+<div id="view-reader" class="view" aria-label="Leseansicht" hidden>
+  <header class="topbar reader-bar">
+    <div class="rb-left">
+      <button class="link-btn" type="button" data-go="library"><svg class="ic"><use href="#i-left"/></svg><span>Meine Noten</span></button>
+      <span class="vsep" aria-hidden="true"></span>
+      <h1 class="reader-title">Morgenlied</h1>
+    </div>
+    <div class="pager" role="group" aria-label="Seitenwechsel">
+      <button class="icon-btn" type="button" aria-label="Vorherige Seite" id="prev"><svg class="ic"><use href="#i-left"/></svg></button>
+      <span id="pagelabel">1 von 3</span>
+      <button class="icon-btn" type="button" aria-label="Nächste Seite" id="next"><svg class="ic"><use href="#i-right"/></svg></button>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-outline btn-sm panel-open-btn" type="button" id="panel-open">Fingersätze</button>
+      <button class="btn btn-outline btn-sm" type="button" id="fs"><svg class="ic"><use href="#i-expand"/></svg>Vollbild</button>
+      <button class="btn btn-primary btn-sm" type="button" data-toast="Exportieren kommt in der nächsten Version"><svg class="ic"><use href="#i-upload"/></svg>Exportieren</button>
+    </div>
+  </header>
+
+  <div class="reader-body">
+    <main class="sheet-wrap" id="sheet-wrap">
+      <article class="sheet" aria-label="Notenblatt Morgenlied">
+        <h2 class="sheet-title">Morgenlied</h2>
+        <p class="tempo">Andante</p>
+        <img id="sys1" class="system" alt="Notensystem 1 von 2, Morgenlied" src="assets/system1-wenige.svg">
+        <img id="sys2" class="system" alt="Notensystem 2 von 2, Morgenlied" src="assets/system2-wenige.svg">
+      </article>
+    </main>
+
+    <aside class="panel" id="panel" aria-label="Fingersätze">
+      <div class="panel-head">
+        <h2>Fingersätze</h2>
+        <button class="icon-btn" type="button" id="panel-close" aria-label="Seitenleiste schließen"><svg class="ic"><use href="#i-close"/></svg></button>
+      </div>
+      <p class="lbl" id="lbl-anzeige">Anzeige</p>
+      <div class="seg seg-wide" role="radiogroup" aria-labelledby="lbl-anzeige" id="fing-seg">
+        <button type="button" role="radio" aria-checked="false" data-mode="aus">Aus</button>
+        <button type="button" role="radio" aria-checked="true" data-mode="wenige">Wenige</button>
+        <button type="button" role="radio" aria-checked="false" data-mode="alle">Alle</button>
+      </div>
+      <div class="toggle-row"><span id="t-r">Rechte Hand</span><button type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="t-r"><i></i></button></div>
+      <div class="toggle-row"><span id="t-l">Linke Hand</span><button type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="t-l"><i></i></button></div>
+      <p class="hint">Fingersätze sind Vorschläge. Du kannst jederzeit anders greifen.</p>
+
+      <hr>
+      <h3 class="hp-title"><svg class="ic ic-lg"><use href="#i-hand"/></svg>Handprofil</h3>
+      <p class="lbl">Maximale Griffweite</p>
+      <div class="field"><label for="sel-r">Rechts</label>
+        <span class="select"><select id="sel-r"><option>Sexte</option><option>Oktave</option><option>Neunte</option><option>Zehnte</option></select><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span></div>
+      <div class="field"><label for="sel-l">Links</label>
+        <span class="select"><select id="sel-l"><option>Sexte</option><option>Oktave</option><option>Neunte</option><option>Zehnte</option></select><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span></div>
+
+      <svg class="kbd" viewBox="0 0 220 80" role="img" aria-label="Klaviatur: Spannweite einer Hand" id="kbd"></svg>
+
+      <button class="btn btn-primary btn-block" type="button" id="recalc">Neu berechnen</button>
+      <hr>
+      <p class="orig"><svg class="ic ic-lg"><use href="#i-shield"/></svg>Original bleibt unverändert</p>
+    </aside>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
