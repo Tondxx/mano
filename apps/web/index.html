@@ -4,9 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mano – Klavierhilfe</title>
+<script>
+/* Bewegung früh festlegen, damit nichts flackert */
+(function(){var r=null;try{r=localStorage.getItem('mano.bewegungReduzieren')}catch(e){}
+if(r===null)r=(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)?'1':'0';
+var d=document.documentElement;d.className+=' js'+(r==='1'?' rm':'');})();
+</script>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="motion.css">
+<noscript><style>.rise{opacity:1!important}.intro{display:none!important}</style></noscript>
 </head>
-<body>
+<body class="intro-on">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <symbol id="logo" viewBox="0 0 64 44">
@@ -33,30 +41,46 @@
   </defs>
 </svg>
 
+
+<!-- ===================== INTRO ===================== -->
+<div id="intro" class="intro" role="presentation" hidden>
+  <div class="intro-inner">
+    <svg class="intro-logo" viewBox="0 0 64 44" aria-hidden="true">
+      <path class="ik ik1" d="M2 40 L10 4 Q11 2 13 2 H19 Q21 2 20.600 4 L15 40 Z"/>
+      <path class="ik ik2" d="M22 2 H31 V30 Q31 32 29 32 H26 V40 H22 Z"/>
+      <path class="ik ik3" d="M33 2 H42 V40 H33 Z"/>
+      <path class="ik ik4" d="M44 2 H50 Q52 2 52.500 4 L62 40 H48 Z"/>
+    </svg>
+    <p class="intro-name">Mano</p>
+    <p class="intro-sub">Deine Klavierhilfe</p>
+  </div>
+</div>
+
 <!-- ===================== BIBLIOTHEK ===================== -->
 <div id="view-library" class="view" aria-label="Bibliothek">
-  <header class="topbar">
+  <header class="topbar rise" style="--d:0ms">
     <a class="brand" href="#" data-go="library" aria-label="Mano, Startseite">
       <svg class="logo" aria-hidden="true"><use href="#logo"/></svg>
       <span class="brand-name">Mano</span>
     </a>
     <div class="top-actions">
-      <button class="link-btn" type="button" data-toast="Das Handprofil findest du beim Lesen in der Seitenleiste."><svg class="ic"><use href="#i-hand"/></svg><span>Mein Handprofil</span></button>
+      <button class="link-btn" type="button" data-handprofil><svg class="ic"><use href="#i-hand"/></svg><span>Mein Handprofil</span></button>
       <span class="vsep" aria-hidden="true"></span>
-      <button class="icon-btn" type="button" aria-label="Einstellungen" data-toast="Einstellungen kommen in der nächsten Version."><svg class="ic"><use href="#i-gear"/></svg></button>
+      <button class="icon-btn" type="button" aria-label="Einstellungen" data-settings><svg class="ic"><use href="#i-gear"/></svg></button>
     </div>
   </header>
 
   <main class="lib-main">
     <div class="title-row">
-      <h1>Meine Noten</h1>
-      <div class="btn-row">
-        <button class="btn btn-primary" type="button" data-toast="Kommt in der nächsten Version"><svg class="ic"><use href="#i-upload"/></svg>PDF hochladen</button>
-        <button class="btn btn-outline" type="button" data-toast="Kommt in der nächsten Version"><svg class="ic"><use href="#i-camera"/></svg>Foto aufnehmen</button>
+      <h1 class="rise" style="--d:100ms">Meine Noten</h1>
+      <div class="btn-row rise" style="--d:220ms">
+        <button class="btn btn-primary" type="button" data-flow="pdf"><svg class="ic"><use href="#i-upload"/></svg>PDF hochladen</button>
+        <button class="btn btn-outline" type="button" data-flow="foto"><svg class="ic"><use href="#i-camera"/></svg>Foto aufnehmen</button>
       </div>
     </div>
 
-    <section class="banner" aria-label="Zuletzt geöffnet">
+    <section class="banner rise" style="--d:340ms" aria-label="Zuletzt geöffnet">
+      <div class="banner-media" id="banner-media">
       <svg class="banner-art" viewBox="0 0 900 300" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
         <defs>
           <linearGradient id="bg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0f2a20"/><stop offset=".45" stop-color="#14382b"/><stop offset="1" stop-color="#0a1d15"/></linearGradient>
@@ -74,6 +98,9 @@
         </g>
         <rect x="0" y="262" width="900" height="38" fill="#050d09" opacity=".6"/>
       </svg>
+      <img class="banner-photo" src="assets/hero-klavier.png" alt="" aria-hidden="true" hidden>
+      </div>
+      <div class="banner-shine" aria-hidden="true"></div>
       <div class="banner-text">
         <p class="eyebrow">Zuletzt geöffnet</p>
         <h2>Morgenlied</h2>
@@ -82,7 +109,7 @@
       </div>
     </section>
 
-    <div class="lib-head">
+    <div class="lib-head rise" style="--d:480ms">
       <h2 class="lib-title">Bibliothek</h2>
       <div class="lib-tools">
         <label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input id="search" type="search" placeholder="Suchen" aria-label="Stücke suchen" autocomplete="off"></label>
@@ -123,8 +150,12 @@
       <article class="sheet" aria-label="Notenblatt Morgenlied">
         <h2 class="sheet-title">Morgenlied</h2>
         <p class="tempo">Andante</p>
-        <img id="sys1" class="system" alt="Notensystem 1 von 2, Morgenlied" src="assets/system1-wenige.svg">
-        <img id="sys2" class="system" alt="Notensystem 2 von 2, Morgenlied" src="assets/system2-wenige.svg">
+        <div class="system-box" id="sys1" data-n="1"><img class="system" alt="Notensystem 1 von 2, Morgenlied" src="assets/system1-wenige.svg">
+          <button type="button" class="ask-ring" id="ask" aria-label="Fragliche Stelle: Stimmt diese Note? Antippen zum Prüfen"><span class="ask-pulse"></span></button>
+        </div>
+        <div class="system-box" id="sys2" data-n="2"><img class="system" alt="Notensystem 2 von 2, Morgenlied" src="assets/system2-wenige.svg">
+          <div class="reach" id="reach"><svg viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true"><path d="M3 4 V54 Q3 58 7 58 H93 Q97 58 97 54 V4" pathLength="1"/></svg><span class="reach-tag">Weiter Griff: lass dir Zeit</span></div>
+        </div>
       </article>
     </main>
 
@@ -141,10 +172,10 @@
       </div>
       <div class="toggle-row"><span id="t-r">Rechte Hand</span><button type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="t-r"><i></i></button></div>
       <div class="toggle-row"><span id="t-l">Linke Hand</span><button type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="t-l"><i></i></button></div>
-      <p class="hint">Fingersätze sind Vorschläge. Du kannst jederzeit anders greifen.</p>
+      <p class="hint" id="hint">Fingersätze sind Vorschläge. Du kannst jederzeit anders greifen.</p>
 
       <hr>
-      <h3 class="hp-title"><svg class="ic ic-lg"><use href="#i-hand"/></svg>Handprofil</h3>
+      <h3 class="hp-title" id="hp"><svg class="ic ic-lg"><use href="#i-hand"/></svg>Handprofil</h3>
       <p class="lbl">Maximale Griffweite</p>
       <div class="field"><label for="sel-r">Rechts</label>
         <span class="select"><select id="sel-r"><option>Sexte</option><option>Oktave</option><option>Neunte</option><option>Zehnte</option></select><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span></div>
@@ -152,11 +183,73 @@
         <span class="select"><select id="sel-l"><option>Sexte</option><option>Oktave</option><option>Neunte</option><option>Zehnte</option></select><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span></div>
 
       <svg class="kbd" viewBox="0 0 220 80" role="img" aria-label="Klaviatur: Spannweite einer Hand" id="kbd"></svg>
+      <p class="kbd-cap" id="kbd-cap" aria-live="polite"></p>
 
-      <button class="btn btn-primary btn-block" type="button" id="recalc">Neu berechnen</button>
+      <button class="btn btn-primary btn-block recalc" type="button" id="recalc"><span class="recalc-bar" aria-hidden="true"></span><span class="recalc-label" id="recalc-label">Neu berechnen</span></button>
       <hr>
       <p class="orig"><svg class="ic ic-lg"><use href="#i-shield"/></svg>Original bleibt unverändert</p>
     </aside>
+  </div>
+</div>
+
+
+<!-- ===================== FOTO / PDF ABLAUF ===================== -->
+<div id="flow" class="flow" role="dialog" aria-modal="true" aria-labelledby="flow-title" hidden>
+  <div class="flow-top">
+    <ol class="dots" id="dots" aria-label="Fortschritt">
+      <li class="dot"><i></i><span>Foto</span></li>
+      <li class="dot"><i></i><span>Erkennen</span></li>
+      <li class="dot"><i></i><span>Fertig</span></li>
+    </ol>
+    <button type="button" class="flow-close" id="flow-close"><svg class="ic"><use href="#i-close"/></svg>Abbrechen</button>
+  </div>
+  <div class="flow-main">
+    <h2 class="flow-title" id="flow-title" aria-live="polite">Halte das iPad über die Noten</h2>
+    <p class="flow-sub" id="flow-sub"></p>
+    <div class="stage" id="stage">
+      <div class="desk" aria-hidden="true"></div>
+      <div class="photo" id="photo"><img src="assets/foto-beispiel.png" alt="" aria-hidden="true">
+        <i class="row r1"></i><i class="row r2"></i>
+        <div class="beam"></div>
+      </div>
+      <div class="finder" id="finder" aria-hidden="true"><b class="c tl"></b><b class="c tr"></b><b class="c bl"></b><b class="c br"></b><span class="lock">Scharf</span></div>
+      <div class="found" id="found" aria-live="polite"></div>
+      <div class="done-mark" id="done-mark" aria-hidden="true">
+        <svg viewBox="0 0 120 120"><circle class="dm-ring" cx="60" cy="60" r="52"/><path class="dm-tick" d="M36 62 l17 17 l32 -38"/></svg>
+        <i class="sp s1"></i><i class="sp s2"></i><i class="sp s3"></i><i class="sp s4"></i><i class="sp s5"></i><i class="sp s6"></i>
+      </div>
+      <div class="flash" id="flash" aria-hidden="true"></div>
+    </div>
+    <button type="button" class="btn btn-light flow-cta" id="flow-cta">Foto aufnehmen</button>
+  </div>
+  <p class="demo-note"><svg class="ic"><use href="#i-shield"/></svg>Vorschau mit Beispielnoten. Es wird keine Kamera benutzt und nichts hochgeladen.</p>
+</div>
+
+<!-- ===================== FRAGLICHE NOTE ===================== -->
+<div id="m-note" class="modal" hidden>
+  <div class="modal-back" data-close></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="mn-title">
+    <h2 id="mn-title">Stimmt die Note?</h2>
+    <p class="modal-text">Ich bin bei dieser Note nicht ganz sicher. Passt sie so?</p>
+    <div class="stepper">
+      <button type="button" class="icon-btn big" id="n-up" aria-label="Note höher"><svg class="ic"><use href="#i-chev" transform="rotate(180 12 12)"/></svg></button>
+      <output class="note-val" id="n-val" aria-live="polite">E</output>
+      <button type="button" class="icon-btn big" id="n-down" aria-label="Note tiefer"><svg class="ic"><use href="#i-chev"/></svg></button>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" data-close>Abbrechen</button>
+      <button type="button" class="btn btn-primary" id="n-ok">Übernehmen</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== EINSTELLUNGEN ===================== -->
+<div id="m-settings" class="modal" hidden>
+  <div class="modal-back" data-close></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="ms-title">
+    <h2 id="ms-title">Einstellungen</h2>
+    <div class="toggle-row big-row"><span id="t-rm">Bewegung reduzieren<small>Weniger Animationen, ruhigere Darstellung</small></span><button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="t-rm" id="sw-rm"><i></i></button></div>
+    <div class="modal-actions"><button type="button" class="btn btn-primary" data-close>Fertig</button></div>
   </div>
 </div>
 
