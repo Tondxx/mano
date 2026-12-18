@@ -53,6 +53,20 @@ def find_staves(gray):
     for _,center,gap in sorted(candidates,reverse=True):
         if all(abs(center-c)>4.1*gap for c,g in staves):
             staves.append((center,gap))
+    # A dense beam or chord may merge adjacent peaks. For an incomplete
+    # piano pair, test a regular grid at the page's observed staff spacing.
+    if len(staves)%2:
+        spacing=np.median([s for _,s in staves])
+        options=[]
+        for center in np.flatnonzero(profile>.55):
+            if any(abs(center-c)<5*spacing for c,_ in staves): continue
+            grid=center+np.arange(-2,3)*spacing
+            if grid[0]<3 or grid[-1]>=len(profile)-3: continue
+            strength=[profile[round(y)-2:round(y)+3].max() for y in grid]
+            if min(strength)>.52:
+                options.append((sum(strength),int(center)))
+        if options:
+            staves.append((max(options)[1],spacing))
     staves.sort()
     if not staves: raise ValueError("Keine Fünfergruppen")
     return staves,np.vstack((m,[0,0,1]))

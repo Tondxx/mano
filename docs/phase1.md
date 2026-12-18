@@ -22,3 +22,7 @@ Die Vorschau nutzt die erkannten Ereignisse der entzerrten Bilder. Beispielprofi
 
 ## Wiederholen
 Im Hauptordner unter Windows mit Python 3.11, NumPy, OpenCV, PyMuPDF, Node und Arial Bold. Für die lokal bereits installierten Notensatzmodule genügt beim ersten Einrichten auf einem anderen Rechner `npm.cmd install --prefix .local --ignore-scripts verovio@6.4.1 @resvg/resvg-wasm@2.6.2`. Danach `python lab/run.py` ausführen und `.local/phase1/Vorschau.html` öffnen. Das Skript arbeitet lokal. Die Datei enthält die Bilder und braucht keine Internetverbindung.
+
+## Erweiterter Test
+
+[Messwerte zu 17 Klavierstücken und lokale Prüfansicht](notenerkennung.md)

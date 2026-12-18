@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notenerkennung · Sichtprüfung</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f5f2eb;color:#173c36;margin:0 auto;padding:24px 3%;max-width:1220px;font:16px/1.5 system-ui}
+header{color:#8f5036;letter-spacing:.16em;font-size:12px;font-weight:700}
+h1{font:clamp(34px,5vw,58px) Georgia,serif;margin:8px 0}
+p{margin:8px 0 16px}
+nav{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:24px 0 14px}
+label,select{cursor:pointer;background:white;padding:11px 14px;border:1px solid #bec9c3;border-radius:12px;font:inherit;max-width:100%}
+input{accent-color:#175c4c}
+small,a{color:#52716a}
+svg{width:100%;background:white}
+circle{fill:currentColor;fill-opacity:.16;stroke:currentColor;stroke-width:4}
+.hit{color:#007b62;stroke-width:2}.diff{color:#d47305}.extra{color:#7552c0}.miss{color:#cf3141}
+circle:hover{fill-opacity:.8;stroke-width:5}
+body.errors .hit,body.plain circle,body:not(.camera) .photo,body.camera .scan{display:none}
+aside{display:flex;flex-wrap:wrap;gap:12px;font-size:14px;font-weight:600;margin-bottom:12px}
+</style>
+<header>KLAVIER &nbsp; / &nbsp; SICHTPRÜFUNG</header>
+<h1>Was wurde erkannt?</h1>
+<p>Die Kreise vergleichen die Bildanalyse mit den Symbolen im PDF. Bewege die Maus über einen Kreis, um die Tonhöhe zu sehen.</p>
+<nav><select aria-label="Stück und Seite"><!-- options --></select>
+<label><input type="checkbox" id="camera"> Simuliertes Foto</label>
+<label><input type="checkbox" id="errors" checked> Nur Abweichungen</label>
+<label><input type="checkbox" id="plain"> Originalbild</label></nav>
+<aside><span style="color:#007b62">○ Gleicher Ton</span><span class="diff">○ Andere Tonhöhe</span><span class="miss">○ Übersehen</span><span class="extra">○ Zusätzlich erkannt</span></aside>
+<!-- pages -->
+<script>
+const select=document.querySelector('select')
+function update(){
+ document.querySelectorAll('section').forEach((el,i)=>el.hidden=i!==select.selectedIndex)
+ for(const box of document.querySelectorAll('input'))document.body.classList.toggle(box.id,box.checked)
+}
+document.addEventListener('change',update);update()
+</script></html>
