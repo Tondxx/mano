@@ -25,3 +25,4 @@ Du bist der feste Ansprechpartner. Bleibe in main. Prüfe zuerst Status, letzte 
 8. Nutzerwunsch Kontext: Claude 2 arbeitet je Auftrag in einem frischen Subagenten, nicht in einer wachsenden Sitzung. Claude 1 delegiert Prüf- und Leseaufgaben ebenfalls an Subagenten und hält die Hauptsitzung schlank.
 
 9. Nutzerentscheid 2026-12-18: Gebaut wird ausschließlich von Claude (Sonnet, per Subagent). ChatGPT/Codex erzeugt nur Vorlagenbilder. Keine Codex-Aufträge für Code oder HTML. Nutzer will keine Rückfragen, Wünsche direkt weitergeben.
+10. Lehre 2026-12-18: Rollenverteilung (Claude 2 baut/rechnet, Claude 1 leitet) nicht eigenmächtig umgehen. Abweichungen vor dem Start melden. Empfang von Claude 2 vor Aufträgen prüfen, bei 10 Minuten ohne Antwort den Nutzer informieren.
