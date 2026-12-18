@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang='de'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>Am Fenster · Klavierhilfe A</title>
+<style>
+:root{color-scheme:light;--bg:#eee6d9;--paper:#fffdf6;--ink:#252d27;--muted:#4e594f;--green:#294b3c;--line:#cfc4b3;--gold:#805019;--rust:#8a3527}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 system-ui,sans-serif}button{font:inherit;font-weight:650;cursor:pointer;min-height:48px;color:inherit}button:focus-visible,[tabindex]:focus-visible{outline:3px solid #185c88;outline-offset:3px}h1,h2,p{margin:0}.shell{max-width:1450px;margin:auto;padding:24px clamp(16px,3vw,46px) 28px}.mast{display:flex;align-items:end;justify-content:space-between;gap:14px 28px;flex-wrap:wrap;margin-bottom:24px;border-bottom:1px solid #a99c87;padding-bottom:18px}.byline{font-size:.87rem;font-weight:650;color:var(--muted)}h1{font:normal clamp(2.5rem,5vw,4.2rem)/1 Georgia,serif;letter-spacing:-.045em;margin-top:5px}.switch{display:flex;flex-wrap:wrap;gap:4px;padding:4px;background:#ded6c9;border-radius:12px}.switch button{padding:9px 15px;border:0;border-radius:8px;background:transparent}.switch [aria-pressed=true]{background:var(--green);color:white}.layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(250px,27vw,330px);gap:clamp(16px,2.4vw,36px);align-items:start}.paper{margin:0;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:12px clamp(8px,1.3vw,20px) 14px;box-shadow:0 6px 18px #3a302012;overflow:auto}.paper svg{display:block;width:100%;min-width:500px;height:auto;color:#222821}.paper figcaption{margin:6px 10px 0;color:var(--muted);font-size:.87rem}.sidebar{display:grid;gap:14px}.card{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:14px 16px}.card h2{font:normal 1.42rem/1.15 Georgia,serif;margin-bottom:8px}.profile dl{margin:0}.profile dl>div{display:grid;grid-template-columns:1fr;gap:1px;padding:5px 0}.profile dl>div+div{border-top:1px solid var(--line);margin-top:4px;padding-top:8px}.profile dt{font-weight:750}.profile dd{margin:0;color:var(--muted);font-size:.91rem}.correction{border-left:4px solid var(--gold)}.choices{display:flex;gap:8px;margin:9px 0 6px}.choices button{flex:1;background:var(--paper);border:1px solid #887962;border-radius:7px}.choices [aria-pressed=true]{background:var(--green);border-color:var(--green);color:white}.status{font-size:.86rem;color:var(--muted);min-height:1.45em}.warning{border-left:4px solid var(--rust);background:#fff4ed}.warning h2{color:#702b20}.warning p,.correction>p:not(.status){font-size:.93rem}.staff{stroke:#3d413a;stroke-width:1.25}.note{fill:currentColor}.music-text{font:700 19px system-ui,sans-serif;fill:currentColor}.fingers{font:750 18px system-ui,sans-serif;fill:var(--green);text-anchor:middle}.flag{font:750 16px system-ui,sans-serif;text-anchor:middle;pointer-events:none}.uncertain{fill:#fff0c8;stroke:var(--gold);stroke-width:1.7}.checked{fill:#e2eee3;stroke:var(--green);stroke-width:1.7}.range{fill:#fbded4;stroke:var(--rust);stroke-width:1.7}.score-target{cursor:pointer}.score-target .hit{fill:transparent;stroke:transparent;stroke-width:3}.score-target:focus-visible{outline:none}.score-target:focus-visible .hit{stroke:#185c88}@media(max-width:770px){.layout{grid-template-columns:1fr}.sidebar{grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}}@media(orientation:landscape) and (max-height:800px){.shell{padding-top:16px}.mast{margin-bottom:16px;padding-bottom:12px}}
+</style>
+</head>
+<body>
+<main class='shell'>
+<header class='mast'><div><p class='byline'>Klavierhilfe · Erfundenes Beispielstück</p><h1>Am Fenster</h1></div><div class='switch' role='group' aria-label='Fingersätze anzeigen'><button type='button' id='few' aria-pressed='true'>Wenige Fingersätze</button><button type='button' id='all' aria-pressed='false'>Alle Fingersätze</button></div></header>
+<div class='layout'>
+<figure class='paper'><svg id='score' viewBox='0 0 760 422' role='group' aria-label='Klaviernoten, vier Takte auf zwei Zeilen. Rechte Hand oben, linke Hand unten.'></svg><figcaption>Oben spielt die rechte Hand, unten die linke. Die Fingersätze sind Vorschläge.</figcaption></figure>
+<aside class='sidebar' aria-label='Handprofil und Hinweise'>
+<section class='card profile'><h2>Meine Hände</h2><dl><div><dt>Links</dt><dd>Bequem 7 Töne · höchstens 8 Töne</dd></div><div><dt>Rechts</dt><dd>Bequem 8 Töne · höchstens 9 Töne</dd></div></dl></section>
+<section class='card correction' aria-labelledby='question'><h2 id='question'>Stimmt dieser Ton?</h2><p>Beim Fragezeichen ist die Erkennung unsicher. Welcher Ton steht in der Vorlage?</p><div class='choices' role='group' aria-label='Ton auswählen'><button type='button' id='tone-f' aria-pressed='false'>F</button><button type='button' id='tone-g' aria-pressed='false'>G</button></div><p id='status' class='status' role='status'></p></section>
+<section class='card warning'><h2>Dieser Griff ist zu weit</h2><p>Beim Ausrufezeichen liegen links 10 Töne zwischen den beiden Noten, die Randtöne mitgezählt. Dein Höchstwert ist 8. Du kannst die Töne nacheinander spielen.</p></section>
+</aside>
+</div>
+</main>
+<script>
+const score = document.getElementById('score');
+const few = document.getElementById('few');
+const all = document.getElementById('all');
+const optionF = document.getElementById('tone-f');
+const optionG = document.getElementById('tone-g');
+const positions = [126,205,284,363,440,519,598,677];
+const treble = [[-2,-1,0,2,3,2,0,-1],[-2,0,1,3,2,1,0,-2]];
+const bass = [[3,5,7,5,4,6,8,6],[3,5,7,5,[0,9],4,5,3]];
+const rightFingers = [[1,2,3,5,5,4,2,1],[1,3,1,3,2,1,3,1]];
+const leftFingers = [[5,3,1,3,5,3,1,3],[5,3,1,3,'5 / 1',3,2,4]];
+const landmarks = {right:[[0,4],[0,2,6]],left:[[0,4],[0,4,5]]};
+let showAll = false;
+let confirmedTone = '';
+
+function drawStaff(bottom) {
+  return Array.from({length:5}, (_, i) => `<path d='M43 ${bottom-i*10}H724'/>`).join('');
+}
+function drawClefs() {
+  return `<path d='M67 64C55 63 58 47 70 48C82 49 81 67 67 73C51 79 48 64 58 53C64 46 79 35 75 24C71 13 61 34 64 47L73 85C77 101 60 105 59 94C59 88 67 88 67 94' transform='translate(0 8)' fill='none' stroke='currentColor' stroke-width='2.7' stroke-linecap='round'/><path d='M53 141C56 124 79 129 77 144C75 155 63 164 55 167C64 161 71 151 71 141C71 134 63 131 58 136C66 134 65 147 58 146C55 146 53 144 53 141Z' fill='currentColor'/><circle cx='83' cy='137' r='2.3' fill='currentColor'/><circle cx='83' cy='147' r='2.3' fill='currentColor'/>`;
+}
+function drawNote(x, bottom, steps) {
+  const ys = [].concat(steps).map(step => bottom - step * 5);
+  const low = Math.max(...ys);
+  const high = Math.min(...ys);
+  const up = (low + high) / 2 >= bottom - 20;
+  const stemX = x + (up ? 7 : -7);
+  const notes = ys.map(y => {
+    let ledgers = '';
+    for (let line = bottom + 10; line <= y; line += 10) ledgers += `<path class='staff' d='M${x-12} ${line}h24'/>`;
+    for (let line = bottom - 50; line >= y; line -= 10) ledgers += `<path class='staff' d='M${x-12} ${line}h24'/>`;
+    return `${ledgers}<ellipse class='note' cx='${x}' cy='${y}' rx='7.6' ry='5.3' transform='rotate(-18 ${x} ${y})'/>`;
+  }).join('');
+  return `<path d='M${stemX} ${up ? low : high}V${up ? high-29 : low+29}' stroke='currentColor' stroke-width='1.8'/>${notes}`;
+}
+function render() {
+  score.innerHTML = treble.map((row, system) => {
+    const second = system === 1;
+    const correction = second ? `<rect class='${confirmedTone ? 'checked' : 'uncertain'}' x='257' y='42' width='54' height='55' rx='8'/><text class='flag' x='284' y='60' fill='${confirmedTone ? '#294b3c' : '#805019'}'>${confirmedTone || '?'}</text><rect class='range' x='414' y='119' width='52' height='64' rx='8'/><text class='flag' x='456' y='144' fill='#8a3527'>!</text>` : '';
+    const music = positions.map((x, i) => {
+      const pitch = second && i === 2 && confirmedTone === 'G' ? 2 : row[i];
+      const right = second && i === 3 && confirmedTone === 'G' ? 2 : rightFingers[system][i];
+      return drawNote(x,86,pitch) + drawNote(x,172,bass[system][i]) + (showAll || landmarks.right[system].includes(i) ? `<text class='fingers' x='${x}' y='26'>${right}</text>` : '') + (showAll || landmarks.left[system].includes(i) ? `<text class='fingers' x='${x}' y='201'>${leftFingers[system][i]}</text>` : '');
+    }).join('');
+    const opening = second ? '' : `<g class='music-text' text-anchor='middle'><text x='99' y='65'>4</text><text x='99' y='84'>4</text><text x='99' y='151'>4</text><text x='99' y='170'>4</text></g>`;
+    return `<g transform='translate(0 ${system*210})'><g class='staff' fill='none'>${drawStaff(86)}${drawStaff(172)}<path d='M43 46V172 M401 46V86 M401 132V172 M724 46V172'/></g>${second ? `<path d='M717 46V86 M717 132V172' stroke='currentColor' stroke-width='1.5'/><path d='M724 46V86 M724 132V172' stroke='currentColor' stroke-width='4'/>` : ''}<path d='M39 44C18 51 39 96 24 109C39 122 18 167 39 174C27 163 37 121 28 109C37 97 27 55 39 44Z' fill='currentColor'/>${drawClefs()}${opening}${correction}${music}${second ? `<g class='score-target' id='pitch-target' role='button' tabindex='0' aria-label='Ton in der rechten Hand prüfen'><rect class='hit' x='257' y='41' width='54' height='56' rx='8'/></g>` : ''}</g>`;
+  }).join('');
+  const target = document.getElementById('pitch-target');
+  const focusChoice = () => (confirmedTone === 'G' ? optionG : optionF).focus();
+  target.addEventListener('click', focusChoice);
+  target.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); focusChoice(); }
+  });
+}
+function setMode(next) {
+  showAll = next;
+  few.setAttribute('aria-pressed', String(!showAll));
+  all.setAttribute('aria-pressed', String(showAll));
+  render();
+}
+function choose(tone) {
+  confirmedTone = tone;
+  optionF.setAttribute('aria-pressed', String(tone === 'F'));
+  optionG.setAttribute('aria-pressed', String(tone === 'G'));
+  document.getElementById('status').textContent = `${tone} ist übernommen.`;
+  render();
+}
+few.addEventListener('click', () => setMode(false));
+all.addEventListener('click', () => setMode(true));
+optionF.addEventListener('click', () => choose('F'));
+optionG.addEventListener('click', () => choose('G'));
+render();
+</script>
+</body>
+</html>

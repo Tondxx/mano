@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang='de'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>Am Fenster · Klavierhilfe B</title>
+<style>
+:root{color-scheme:dark;--plum:#322533;--panel:#443345;--paper:#fffaf0;--ink:#271f28;--sand:#f5e1bd;--muted:#e5d4de;--accent:#f2c08d;--blue:#463e74}*{box-sizing:border-box}body{margin:0;background:var(--plum);color:var(--paper);font:17px/1.35 'Trebuchet MS',system-ui,sans-serif}h1,h2,p,figure,dl,dd{margin:0}button{min-height:50px;font:inherit;font-weight:700;cursor:pointer;border:0;border-radius:13px;padding:9px 15px;background:var(--sand);color:var(--ink)}button:focus-visible,[tabindex]:focus-visible{outline:3px solid #6fa7f0;outline-offset:3px}.stage{max-width:1320px;margin:auto;padding:19px clamp(14px,3.8vw,48px) 22px}.heading{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;flex-wrap:wrap;margin-bottom:15px}.heading p{color:var(--muted);font-size:.88rem}.heading h1{font-size:clamp(2rem,4vw,3.4rem);line-height:1;letter-spacing:-.055em;font-weight:800;margin-bottom:5px}.hands{display:flex;gap:8px;flex-wrap:wrap}.hands>div{padding:7px 12px;border:1px solid #906f86;border-radius:13px;background:var(--panel)}.hands dt{font-weight:800;color:var(--sand)}.hands dd{font-size:.86rem;color:var(--paper)}.sheet{background:var(--paper);color:var(--ink);border-radius:20px;padding:10px clamp(8px,2vw,24px) 6px;overflow:auto}.notation{display:block;width:100%;min-width:570px;height:auto}.sheet figcaption{padding:5px 10px 8px;font-size:.86rem;color:#534650;text-align:center}.dock{display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:stretch;gap:10px;margin-top:11px}.mode{display:grid;justify-items:start;gap:2px;background:var(--sand);color:var(--ink);padding:7px 15px;min-width:183px;text-align:left}.mode small{font-size:.8rem;font-weight:650;color:#5a4653}.review{background:var(--panel);color:var(--paper);border:1px solid #a5809a}.review span{display:inline-grid;place-items:center;background:var(--accent);color:var(--ink);border-radius:50%;width:25px;height:25px;margin-right:4px}.warning{display:flex;align-items:center;gap:11px;background:#f8d4c3;color:#4f2524;padding:8px 13px;border-radius:13px;font-size:.91rem}.warning strong{display:block}.warning-mark{display:grid;place-items:center;flex:0 0 26px;height:26px;background:#692f33;color:#fff4e8;border-radius:50%;font-weight:800}.staff{stroke:#322933;stroke-width:1.25}.music{font:800 19px 'Trebuchet MS',system-ui,sans-serif;fill:currentColor;text-anchor:middle}.finger{font:800 17px 'Trebuchet MS',system-ui,sans-serif;fill:var(--blue);text-anchor:middle}.hand-label{font:800 16px 'Trebuchet MS',system-ui,sans-serif;fill:#645060}.pin-text{font:800 17px 'Trebuchet MS',system-ui,sans-serif;fill:white;text-anchor:middle;pointer-events:none}.target{cursor:pointer;outline:none}.target .hit{fill:transparent;stroke:transparent;stroke-width:3}.target:focus-visible .hit{stroke:#2356a5}.warning-halo{fill:#f8d4c3;stroke:#692f33;stroke-width:1.5}.uncertain-halo{fill:#ffe4c5;stroke:#9b4f2a;stroke-width:1.5;stroke-dasharray:4 3}.confirmed-halo{fill:#e3ddf2;stroke:var(--blue);stroke-width:1.5}dialog{border:0;border-radius:22px;background:var(--paper);color:var(--ink);padding:24px;width:min(460px,calc(100% - 32px));box-shadow:0 20px 70px #10091499}dialog::backdrop{background:#1d1322c4}dialog h2{font-size:1.65rem;line-height:1.12;margin-bottom:10px}dialog p{margin-bottom:16px}.options{display:grid;grid-template-columns:1fr 1fr;gap:10px}.options button{min-height:65px;font-size:1.3rem}.options [aria-pressed=true]{background:var(--blue);color:white}.dismiss{background:transparent;text-decoration:underline;margin-top:8px}.live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}@media(max-width:760px){.dock{grid-template-columns:1fr 1fr}.warning{grid-column:1/-1}.mode{min-width:0}}@media(orientation:landscape){.notation{max-height:calc(100vh - 220px);min-height:310px}}
+</style>
+</head>
+<body>
+<main class='stage'>
+<header class='heading'><div><h1>Am Fenster</h1><p>Erfundenes Beispielstück</p></div><dl class='hands' aria-label='Mein Handprofil'><div><dt>Linke Hand</dt><dd>Bequem 7 Töne · höchstens 8</dd></div><div><dt>Rechte Hand</dt><dd>Bequem 8 Töne · höchstens 9</dd></div></dl></header>
+<figure class='sheet'><svg id='score' class='notation' viewBox='0 0 900 412' role='group' aria-label='Vier Takte Klaviernoten auf zwei Zeilen, jeweils rechte Hand oben und linke Hand unten.'></svg><figcaption>Die Fingerzahlen sind Vorschläge. Wähle, was sich für deine Hände gut anfühlt.</figcaption></figure>
+<footer class='dock'>
+<button type='button' id='mode' class='mode' aria-describedby='mode-help'><span id='mode-label'>Wenige Fingersätze</span><small id='mode-help'>Alle anzeigen</small></button>
+<button type='button' id='review' class='review'><span id='review-icon' aria-hidden='true'>?</span> <b id='review-label'>Ton prüfen</b></button>
+<div class='warning'><span class='warning-mark' aria-hidden='true'>!</span><p><strong>Der Griff links ist zu weit</strong>10 Töne mit beiden Randtönen, dein Höchstwert ist 8. Spiele die zwei Töne bei Bedarf nacheinander.</p></div>
+</footer>
+<p class='live' id='feedback' role='status'></p>
+<dialog id='correction' aria-labelledby='question'><h2 id='question'>Welcher Ton steht in der Vorlage?</h2><p>Beim markierten Ton ist die Erkennung unsicher. Tippe auf den passenden Ton.</p><div class='options' role='group' aria-label='Ton auswählen'><button autofocus type='button' id='choose-f' aria-pressed='false'>F</button><button type='button' id='choose-g' aria-pressed='false'>G</button></div><form method='dialog'><button class='dismiss'>Schließen</button></form></dialog>
+</main>
+<script>
+const score = document.getElementById('score');
+const mode = document.getElementById('mode');
+const review = document.getElementById('review');
+const dialog = document.getElementById('correction');
+const chooseF = document.getElementById('choose-f');
+const chooseG = document.getElementById('choose-g');
+const beats = [160,251,342,433,518,609,700,791];
+const bars = [94,475,852];
+const rows = [
+  {right:[-2,-1,0,2,3,2,0,-1],left:[3,5,7,5,4,6,8,6],rightFingers:[1,2,3,5,5,4,2,1],leftFingers:[5,3,1,3,5,3,1,3],rightCues:[0,4],leftCues:[0,4]},
+  {right:[-2,0,1,3,2,1,0,-2],left:[3,5,7,5,[0,9],4,5,3],rightFingers:[1,3,1,3,2,1,3,1],leftFingers:[5,3,1,3,'5 / 1',3,2,4],rightCues:[0,2,6],leftCues:[0,4,5]}
+];
+let allFingers = false;
+let selected = '';
+let returnToScore = false;
+
+function lines(bottom) {
+  return Array.from({length:5}, (_, i) => `<path d='M${bars[0]} ${bottom-i*10}H${bars[2]}'/>`).join('');
+}
+function clefs() {
+  return `<g transform='translate(56 7)'><path d='M67 64C55 63 58 47 70 48C82 49 81 67 67 73C51 79 48 64 58 53C64 46 79 35 75 24C71 13 61 34 64 47L73 85C77 101 60 105 59 94C59 88 67 88 67 94' fill='none' stroke='currentColor' stroke-width='2.7' stroke-linecap='round'/></g><g transform='translate(56 -3)' fill='currentColor'><path d='M53 141C56 124 79 129 77 144C75 155 63 164 55 167C64 161 71 151 71 141C71 134 63 131 58 136C66 134 65 147 58 146C55 146 53 144 53 141Z'/><circle cx='83' cy='137' r='2.3'/><circle cx='83' cy='147' r='2.3'/></g>`;
+}
+function note(x, bottom, pitch) {
+  const ys = [].concat(pitch).map(step => bottom - step*5);
+  const lower = Math.max(...ys);
+  const upper = Math.min(...ys);
+  const up = (lower + upper)/2 >= bottom-20;
+  const stem = x + (up ? 7 : -7);
+  const heads = ys.map(y => {
+    const ledger = [];
+    for (let line = bottom+10; line <= y; line += 10) ledger.push(line);
+    for (let line = bottom-50; line >= y; line -= 10) ledger.push(line);
+    return ledger.map(line => `<path class='staff' d='M${x-12} ${line}h24'/>`).join('') + `<ellipse fill='currentColor' cx='${x}' cy='${y}' rx='7.6' ry='5.3' transform='rotate(-18 ${x} ${y})'/>`;
+  }).join('');
+  return `<path d='M${stem} ${up ? lower : upper}V${up ? upper-29 : lower+29}' stroke='currentColor' stroke-width='1.8'/>${heads}`;
+}
+function finger(x, y, value) {
+  return `<text class='finger' x='${x}' y='${y}'>${value}</text>`;
+}
+function render() {
+  score.innerHTML = rows.map((row, system) => {
+    const second = system === 1;
+    const stop = second ? `<path d='M845 45V85 M845 129V169' stroke='currentColor' stroke-width='1.5'/><path d='M852 45V85 M852 129V169' stroke='currentColor' stroke-width='4'/>` : '';
+    const meter = second ? '' : `<g class='music'><text x='144' y='63'>4</text><text x='144' y='82'>4</text><text x='144' y='147'>4</text><text x='144' y='166'>4</text></g>`;
+    const marks = second ? `<rect class='${selected ? 'confirmed-halo' : 'uncertain-halo'}' x='317' y='48' width='89' height='50' rx='15'/><circle cx='386' cy='73' r='15' fill='${selected ? '#463e74' : '#804024'}'/><text class='pin-text' x='386' y='79'>${selected || '?'}</text><rect class='warning-halo' x='492' y='113' width='51' height='67' rx='14'/><circle cx='558' cy='147' r='13' fill='#692f33'/><text class='pin-text' x='558' y='153'>!</text>` : '';
+    const notes = beats.map((x, i) => {
+      const pitch = second && i === 2 && selected === 'G' ? 2 : row.right[i];
+      const rightFinger = second && i === 3 && selected === 'G' ? 2 : row.rightFingers[i];
+      return note(x,85,pitch) + note(x,169,row.left[i]) + (allFingers || row.rightCues.includes(i) ? finger(x,25,rightFinger) : '') + (allFingers || row.leftCues.includes(i) ? finger(x,196,row.leftFingers[i]) : '');
+    }).join('');
+    return `<g transform='translate(0 ${system*205})'><text class='hand-label' x='12' y='71'>Rechts</text><text class='hand-label' x='12' y='155'>Links</text><g class='staff' fill='none'>${lines(85)}${lines(169)}<path d='M94 45V169 M475 45V85 M475 129V169 M852 45V169'/></g><path d='M91 43C74 49 89 95 76 107C89 119 74 165 91 171C82 160 89 119 80 107C89 95 82 54 91 43Z' fill='currentColor'/>${clefs()}${meter}${stop}${marks}${notes}${second ? `<g id='review-note' class='target' role='button' tabindex='0' aria-label='Markierten Ton prüfen'><rect class='hit' x='316' y='42' width='91' height='58' rx='15'/></g>` : ''}</g>`;
+  }).join('');
+  const target = document.getElementById('review-note');
+  target.addEventListener('click', () => openCorrection(true));
+  target.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openCorrection(true); }
+  });
+}
+function openCorrection(fromScore) {
+  returnToScore = fromScore;
+  dialog.showModal();
+  (selected === 'G' ? chooseG : chooseF).focus();
+}
+function confirm(tone) {
+  selected = tone;
+  chooseF.setAttribute('aria-pressed', String(tone === 'F'));
+  chooseG.setAttribute('aria-pressed', String(tone === 'G'));
+  document.getElementById('review-icon').textContent = tone;
+  document.getElementById('review-label').textContent = 'Ton ändern';
+  render();
+  dialog.close();
+  document.getElementById('feedback').textContent = `${tone} ist übernommen.`;
+}
+mode.addEventListener('click', () => {
+  allFingers = !allFingers;
+  document.getElementById('mode-label').textContent = allFingers ? 'Alle Fingersätze' : 'Wenige Fingersätze';
+  document.getElementById('mode-help').textContent = allFingers ? 'Weniger anzeigen' : 'Alle anzeigen';
+  render();
+});
+review.addEventListener('click', () => openCorrection(false));
+chooseF.addEventListener('click', () => confirm('F'));
+chooseG.addEventListener('click', () => confirm('G'));
+dialog.addEventListener('close', () => (returnToScore ? document.getElementById('review-note') : review).focus());
+render();
+</script>
+</body>
+</html>
