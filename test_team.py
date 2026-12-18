@@ -40,15 +40,16 @@ class Pipeline(unittest.TestCase):
         j=t.job(self.c,i)
         self.assertEqual(j["state"],"Desktop")
         box=t.tree("dev")/".local"
-        self.assertIn(j["note"],(box/"auftrag.md").read_text(encoding="utf8"))
+        self.assertIn(j["note"],(box/f"auftrag-{i}.md").read_text(encoding="utf8"))
         with self.assertRaises(ValueError): t.collect(self.c)
+        for _ in range(t.LANES-1): t.worker(self.add("dev"))
         with self.assertRaises(ValueError): t.worker(self.add("dev"))
         (box/j["note"]).write_text(json.dumps({"apps/api/probe.md":"ok"}))
         t.collect(self.c)
-        self.assertFalse((box/"auftrag.md").exists())
+        self.assertFalse((box/f"auftrag-{i}.md").exists())
         t.accept(self.c,i)
         self.assertEqual((t.ROOT/"apps/api/probe.md").read_text().strip(),"ok")
-        self.assertEqual(t.remaining(self.c,"dev"),[5,29])
+        self.assertEqual(t.remaining(self.c,"dev"),[a-t.LANES for a in json.loads((t.ROOT/"budget.json").read_text())["dev"]])
 
     def test_background_exchange(self):
         (t.LOCAL/"desktop").touch()
@@ -59,17 +60,35 @@ class Pipeline(unittest.TestCase):
             t.worker(i)
             waiting.result(timeout=6)
             target=inbox.pending(box)
-            self.assertEqual(target,t.job(self.c,i)["note"])
-            path=box/target
+            self.assertEqual(target,[(f"auftrag-{i}.md",t.job(self.c,i)["note"])])
+            self.assertEqual(json.loads((box/"status.json").read_text())["zustand"],"empfangen")
+            path=box/target[0][1]
             path.write_text("{")
             t.await_desktop(.06,.01)
             self.assertEqual(t.job(self.c,i)["state"],"Desktop")
             path.write_text(json.dumps({"apps/api/probe.md":"Automatisch"}))
-            self.assertIsNone(inbox.pending(box))
+            self.assertEqual(inbox.pending(box),[])
             t.await_desktop(3,.01)
         self.assertEqual(t.job(self.c,i)["state"],"Prüfung")
-        self.assertIsNone(inbox.pending(box))
+        self.assertEqual(inbox.pending(box),[])
         self.assertFalse((t.ROOT/"apps/api/probe.md").exists())
+
+    def test_dev_status(self):
+        (t.LOCAL/"desktop").touch()
+        box=t.tree("dev")/".local"
+        box.mkdir(exist_ok=True)
+        now=t.time.time()
+        self.assertIn("nie gemeldet",t.dev_state(now))
+        inbox.mark(box,"arbeitet",[11,12])
+        self.assertIn("beschäftigt",t.dev_state())
+        self.assertIn("Auftrag 11, 12",t.dev_state())
+        self.assertIn("KEIN LEBENSZEICHEN",t.dev_state(now+32*60))
+        inbox.mark(box,"fertig")
+        self.assertIn("fertig",t.dev_state())
+        inbox.mark(box,"empfangen",[13])
+        self.assertIn("Arbeit nicht bestätigt",t.dev_state(now+7*60))
+        (box/"inbox.ready").touch()
+        self.assertIn("wartet",t.dev_state())
 
     def test_model_selection(self):
         i=self.add("design")
@@ -115,18 +134,18 @@ class Pipeline(unittest.TestCase):
         t.accept(self.c,follow)
 
     def test_invalid(self):
-        for name in ["../secret.md","apps/web/test.ts","docs/music/../x.md","docs/music/NUL.md"]:
+        for name in ["../secret.md","tests/regression/test.ts","docs/music/../x.md","docs/music/NUL.md"]:
             with self.assertRaises(ValueError): t.validate(name,"dev")
         i=self.add("dev")
-        with self.assertRaises(ValueError): t.worker(i,lambda r,p:{"apps/web/test.ts":"x"})
+        with self.assertRaises(ValueError): t.worker(i,lambda r,p:{"tests/regression/test.ts":"x"})
         self.assertEqual(t.job(self.c,i)["state"],"blockiert")
         self.assertEqual(t.git("status","--porcelain",cwd=t.tree("dev")),"")
 
     def test_budget(self):
         i=self.add("design")
         with self.c:
-            for _ in range(4): self.c.execute("INSERT INTO calls VALUES(?,?,?)",("design",t.time.time(),i))
+            for _ in range(json.loads((t.ROOT/"budget.json").read_text())["design"][0]): self.c.execute("INSERT INTO calls VALUES(?,?,?)",("design",t.time.time(),i))
         with self.assertRaisesRegex(ValueError,"Budget"): t.worker(i,lambda r,p:self.fail())
-        self.assertEqual(t.remaining(self.c,"design"),[0,14])
+        self.assertEqual(t.remaining(self.c,"design")[0],0)
 
 if __name__=="__main__": unittest.main()

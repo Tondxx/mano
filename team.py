@@ -360,12 +360,40 @@ def dispatch(provider=generate):
     if provider is generate and (LOCAL/"desktop").exists():
         await_desktop()
 
+def dev_state(now=None):
+    """Zustand von Claude 2 aus Herzschlag (.local/inbox.ready) und Meldung (.local/status.json)."""
+    now=now or time.time()
+    box=tree("dev")/".local"
+    try:
+        info=json.loads((box/"status.json").read_text(encoding="utf-8-sig"))
+    except (OSError,ValueError):
+        info={}
+    beat=box/"inbox.ready"
+    if beat.exists() and now-beat.stat().st_mtime<10:
+        return "aktiv: wartet auf Aufträge (Empfang läuft)"
+    state=info.get("zustand")
+    jobs=", ".join(map(str,info.get("auftraege") or [])) or "-"
+    since=int((now-info.get("seit",now))/60)
+    quiet=int((now-info.get("puls",now))/60)
+    if state=="arbeitet":
+        if quiet>30: return f"KEIN LEBENSZEICHEN seit {quiet} Min (Auftrag {jobs}): hängt oder ist offline"
+        return f"beschäftigt seit {since} Min (Auftrag {jobs}), letzter Puls vor {quiet} Min"
+    if state=="empfangen":
+        if quiet>5: return f"Auftrag {jobs} vor {quiet} Min empfangen, Arbeit nicht bestätigt: Fenster prüfen"
+        return f"Auftrag {jobs} gerade empfangen"
+    if state=="fertig": return f"fertig vor {quiet} Min (Auftrag {jobs}), Empfang nicht neu gestartet: offline bis Neuaktivierung"
+    if state=="bereit": return "offline: Empfang beendet oder Sitzung geschlossen"
+    return "offline: nie gemeldet"
+
 def status():
     c=db()
     if (LOCAL/"desktop").exists():
-        stamp=tree("dev")/".local/inbox.ready"
-        active=stamp.exists() and time.time()-stamp.stat().st_mtime<10
-        print("Claude Dev per Desktop.", "Empfang aktiv" if active else "Kein Wartesignal (in Arbeit oder inaktiv)")
+        print("Claude 2:",dev_state())
+        box=tree("dev")/".local"
+        for j in c.execute("SELECT * FROM jobs WHERE role='dev' AND state='Desktop' ORDER BY id"):
+            f=task_file(box,j)
+            age=int((time.time()-f.stat().st_mtime)/60) if f.exists() else 0
+            print(f"  Auftrag {j['id']}: seit {age} Min übergeben,","Antwort liegt vor: python team.py receive" if (box/j["note"]).is_file() else "noch keine Antwort")
     print("Codex-Standard:",MODELS[DEFAULT_MODEL][0],"· pro Auftrag wählbar:",", ".join(MODELS))
     print("Freie lokale Starts (5h / 7 Tage)")
     for r in ROLES:
