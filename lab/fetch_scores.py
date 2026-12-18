@@ -5,8 +5,10 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 
 FOLDER = Path(".local/corpus")
-DEV = [647,653,650,5,37,202,804]
-TEST = [651,782,38,931,203]
+INITIAL = [647,653,650,5,37,202,804]
+FIRST_CHECK = [651,782,38,931,203]
+DEV = INITIAL + FIRST_CHECK
+TEST = [687,691,39,214,218]
 BASE = "https://www.mutopiaproject.org/"
 
 def get(url):

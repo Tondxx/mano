@@ -83,4 +83,13 @@ def read_page(page):
             result.append(dict(staff=i,x=x+(.94 if name.endswith('s0') else .65)*size,
                                y=y,gap=gap,pitch=pitch,head=name.split('.')[-1]))
     if not result: raise ValueError("Keine lesbaren Notenglyphen")
-    return result
+    # Two independent voices sometimes paint the identical head at the same
+    # position. Count that ink once, retaining the number of source glyphs.
+    printed={}
+    for n in result:
+        key=(round(n['x'],1),round(n['y'],1),n['head'])
+        if key in printed:
+            printed[key]['glyphs']+=1
+        else:
+            printed[key]=dict(n,glyphs=1)
+    return list(printed.values())

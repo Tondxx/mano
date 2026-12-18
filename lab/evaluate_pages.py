@@ -41,7 +41,7 @@ def pages(ids):
                 notes=read_page(page)
                 count=len(layout(page)[0])
                 for name,gray,H in images(page,i*100+page.number):
-                    cache=FOLDER/f"v4-{i}-{page.number}-{name}.npz"
+                    cache=FOLDER/f"v6-{i}-{page.number}-{name}.npz"
                     if cache.exists():
                         with np.load(cache) as data:
                             x,info,num=data['X'],data['info'],int(data['num'])

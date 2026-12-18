@@ -3,7 +3,7 @@ from pathlib import Path
 import cv2 as cv
 import numpy as np
 
-MODEL=Path(".local/corpus/heads-v3.npz")
+MODEL=Path(".local/corpus/heads-v4.npz")
 
 
 def flatten(gray):
@@ -38,8 +38,11 @@ def find_staves(gray):
     rows=np.flatnonzero(profile>.35)
     peaks=[np.average(g,weights=profile[g]) for g in np.split(rows,np.where(np.diff(rows)>1)[0]+1) if len(g)]
     candidates=[]
-    for i in range(len(peaks)-4):
-        lines=peaks[i:i+5]
+    # A row of beamed notes can resemble a sixth line. Consider skipping
+    # one interloper and prefer groups spanning the entire page width.
+    groups=[peaks[i:i+5] for i in range(len(peaks)-4)]
+    groups.extend(peaks[i:i+j]+peaks[i+j+1:i+6] for i in range(len(peaks)-5) for j in range(1,5))
+    for lines in groups:
         gap=(lines[-1]-lines[0])/4
         if gap>5 and gap<w*.015 and max(abs(np.diff(lines)-gap))<.17*gap:
             # A row of beamed notes can resemble a sixth line. Reward continuity
