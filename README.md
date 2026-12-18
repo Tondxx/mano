@@ -1,4 +1,8 @@
 # Noten · Phase 0
+## Claude Desktop mit zwei bereits angemeldeten Fenstern
+Im Reiter Code lokal arbeiten und jeweils direkt den angegebenen Ordner öffnen, ohne zusätzlichen Git-Worktree. In Fenster 1 ist es noten, in Fenster 2 noten-dev. Jeweils CLAUDE.md lesen lassen. Die lokale Markierung .local/desktop aktiviert die Übergabe per Datei. Auf „Weiter“ bearbeitet Fenster 2 einen bereitgestellten Auftrag. Danach in Fenster 1 „Weiter“ sagen. Die Leitung sammelt das Ergebnis ein und prüft es. Die Fenster starten einander nicht. Kein automatisches Abfragen und kein Zugriff auf Anmeldedaten. Für eine spätere Rückkehr zum CLI-Betrieb zuerst Desktop-Aufträge abschließen und die Markierung umbenennen.
+
+## Optionaler CLI-Betrieb
 Doppelklick auf **Start.cmd** im Ordner noten. Python 3.11 und Git sind vorhanden. Keine zusätzlichen Python-Pakete nötig.
 
 ## Einmalig einrichten

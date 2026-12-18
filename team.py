@@ -139,7 +139,7 @@ def process(c,i,provider):
         j=job(c,i)
         check(j["state"]=="offen" and ready(c,j),"Noch nicht bereit")
         check(min(remaining(c,role))>0,"Lokales Budget ausgeschöpft")
-        check(not c.execute("SELECT 1 FROM jobs WHERE role=? AND state IN ('läuft','Prüfung')",(role,)).fetchone(),
+        check(not c.execute("SELECT 1 FROM jobs WHERE role=? AND state IN ('läuft','Prüfung','Desktop')",(role,)).fetchone(),
               "Rolle belegt")
         clean(p,"team/"+role)
         base=git("rev-parse","main")
@@ -147,10 +147,44 @@ def process(c,i,provider):
         git("merge","--ff-only",base,cwd=p)
         check(git("rev-parse","HEAD",cwd=p)==base,"Offene Commits prüfen")
         prompt=context(j,base)
-        c.execute("UPDATE jobs SET state='läuft',base=?,note='' WHERE id=?",(base,i))
+        desktop=role=="dev" and provider is generate and (LOCAL/"desktop").exists()
+        if desktop:
+            box=p/".local"
+            box.mkdir(exist_ok=True)
+            check(box.resolve()==box.absolute(),"Übergabeordner prüfen")
+            check(not (box/"auftrag.md").exists(),"Alten Auftrag prüfen")
+            target=f"antwort-{i}-{time.time_ns()}.json"
+            with (box/"auftrag.md").open("x",encoding="utf8") as f:
+                f.write(f"Auftrag {i}. Schreibe ausschließlich .local/{target} mit dem JSON-Ergebnis. "
+                        "Keine weiteren Dateien ändern. Keine Befehle ausführen.\n"+prompt.replace("Keine Tools. ","",1))
+            c.execute("UPDATE jobs SET state='Desktop',base=?,note=? WHERE id=?",(base,target,i))
+        else:
+            c.execute("UPDATE jobs SET state='läuft',base=?,note='' WHERE id=?",(base,i))
         c.execute("INSERT INTO calls VALUES(?,?,?)",(role,time.time(),i))
+    if desktop: return "Bereit in Claude Desktop 2"
+    finish(c,i,lambda:provider(role,prompt))
+
+def collect(c):
+    box=tree("dev")/".local"
+    with c:
+        c.execute("BEGIN IMMEDIATE")
+        j=c.execute("SELECT * FROM jobs WHERE role='dev' AND state='Desktop'").fetchone()
+        check(j,"Kein Desktop-Auftrag")
+        answer=box/j["note"]
+        check(answer.is_file() and answer.resolve()==answer.absolute() and answer.stat().st_size<=1000000,
+              "Noch keine gültige Antwort")
+        data=json.loads(answer.read_text(encoding="utf-8-sig"))
+        (box/"auftrag.md").rename(box/(j["note"]+".md"))
+        c.execute("UPDATE jobs SET state='läuft',note='' WHERE id=?",(j["id"],))
+    finish(c,j["id"],lambda:data)
+    print(j["id"],"Prüfung")
+
+def finish(c,i,get_answer):
+    j=job(c,i)
+    role,base=j["role"],j["base"]
+    p=tree(role)
     try:
-        answer=provider(role,prompt)
+        answer=get_answer()
         names=json.loads(j["outputs"])
         check(isinstance(answer,dict) and set(answer)==set(names),"Antwort entspricht nicht den Zielpfaden")
         clean(p,"team/"+role)
@@ -186,10 +220,11 @@ def dispatch(provider=generate):
         futures={pool.submit(worker,i,provider):i for i in queue.values()}
         for f,i in futures.items():
             error=f.exception()
-            print(i, "Prüfung" if not error else str(error)[:150] if isinstance(error,ValueError) else type(error).__name__)
+            print(i, (f.result() or "Prüfung") if not error else str(error)[:150] if isinstance(error,ValueError) else type(error).__name__)
 
 def status():
     c=db()
+    if (LOCAL/"desktop").exists(): print("Claude Dev per Desktop. Rückgabe mit python team.py collect")
     print("Freie lokale Starts (5h / 7 Tage)")
     for r in ROLES: print(r,*remaining(c,r))
     for j in c.execute("SELECT * FROM jobs WHERE state NOT IN ('fertig','archiviert')"):
@@ -260,7 +295,7 @@ def menu():
 def main():
     parser=argparse.ArgumentParser()
     subs=parser.add_subparsers(dest="cmd",required=True)
-    for name in ("menu","status","setup","run"): subs.add_parser(name)
+    for name in ("menu","status","setup","run","collect"): subs.add_parser(name)
     for name in ("review","accept","retry","archive","resolve"):
         s=subs.add_parser(name)
         s.add_argument("id",type=int)
@@ -278,6 +313,7 @@ def main():
     if a.cmd in ("menu","status","setup","run"):
         return dict(menu=menu,status=status,setup=setup,run=dispatch)[a.cmd]()
     if a.cmd=="add": print("Auftrag",add(c,a))
+    if a.cmd=="collect": collect(c)
     if a.cmd=="review":
         j=job(c,a.id)
         check(j["state"]=="Prüfung","Nicht bereit")
@@ -287,7 +323,10 @@ def main():
         with c:
             c.execute("BEGIN IMMEDIATE")
             j=job(c,a.id)
-            check(j["state"] in ("offen","blockiert","Prüfung"),"Kein archivierbarer Auftrag")
+            check(j["state"] in ("offen","blockiert","Prüfung","Desktop"),"Kein archivierbarer Auftrag")
+            if j["state"]=="Desktop":
+                box=tree("dev")/".local"
+                (box/"auftrag.md").rename(box/(j["note"]+".md"))
             if j["state"]=="Prüfung":
                 p=tree(j["role"])
                 branch="team/"+j["role"]

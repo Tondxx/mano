@@ -28,6 +28,23 @@ class Pipeline(unittest.TestCase):
         return t.add(self.c,SimpleNamespace(role=r,goal="Test",read=[],after=after or [],
                      out=[t.AREAS[r][0]+"/probe.md"]))
 
+    def test_desktop(self):
+        (t.LOCAL/"desktop").touch()
+        i=self.add("dev")
+        t.worker(i)
+        j=t.job(self.c,i)
+        self.assertEqual(j["state"],"Desktop")
+        box=t.tree("dev")/".local"
+        self.assertIn(j["note"],(box/"auftrag.md").read_text(encoding="utf8"))
+        with self.assertRaises(ValueError): t.collect(self.c)
+        with self.assertRaises(ValueError): t.worker(self.add("dev"))
+        (box/j["note"]).write_text(json.dumps({"apps/api/probe.md":"ok"}))
+        t.collect(self.c)
+        self.assertFalse((box/"auftrag.md").exists())
+        t.accept(self.c,i)
+        self.assertEqual((t.ROOT/"apps/api/probe.md").read_text().strip(),"ok")
+        self.assertEqual(t.remaining(self.c,"dev"),[5,29])
+
     def test_parallel(self):
         barrier=threading.Barrier(3)
         def fake(r,p):

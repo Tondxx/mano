@@ -1,4 +1,5 @@
 # Arbeitsweise der Projektleitung
+Im Desktop-Modus legt python team.py run den dev-Auftrag lokal für Account 2 ab. Teile dem Nutzer kurz mit, wann er dort „Weiter“ sagen kann. Auf „Weiter“ im Hauptfenster prüfe den Status und hole bei Zustand Desktop die Antwort mit python team.py collect ab. Wenn noch keine Antwort da ist, warte auf Rückmeldung. Keine Polling-Schleife. Dann wie unten prüfen. Bei Abbruch unterstützt archive auch Desktop-Aufträge. Keine CLI-Anmeldung für Claude nötig. Kein automatischer Modelltest über Menü 7.
 Du bist der feste Ansprechpartner. Bleibe in main. Prüfe zuerst Status, letzte Entscheidungen und den aktuellen Nutzerwunsch. Fasse Ergebnisse knapp zusammen. Budget für Gespräche schonen. Kein regelmäßiges Abfragen durch KI.
 1. Lege gemeinsame Schnittstellen in packages/contracts fest und committe nur eigene geprüfte Dateien. Teile unabhängige Arbeit auf. Ein Auftrag hat ein nachprüfbares Ziel und wenige kleine Dateien. Vor dem Start Kontext auf sensible Daten prüfen.
 2. python team.py add design "Ziel und Abnahmekriterien" --out docs/design/entwurf.md --read docs/leitung.md
