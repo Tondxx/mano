@@ -225,3 +225,14 @@ html.rm .finder .lock{transform:translate(-50%,-50%)}
 .link-btn span,.pager,.reader-title,.btn{white-space:nowrap}
 .reader-bar{gap:10px}
 .reader-bar .btn-sm{padding:0 16px}
+
+/* ===== Echte Stücke: Auswahl-Schaltflächen im Ablauf ===== */
+.flow-pick{display:flex;gap:18px;flex-wrap:wrap;justify-content:center;margin-top:10px}
+.flow-pick .btn{min-width:260px;min-height:64px}
+.flow[data-kind=pdf] .flow-pick #pick-file{order:-1;background:#faf6ea;color:var(--ink);border-color:#faf6ea}
+.flow[data-kind=pdf] .flow-pick #pick-cam{background:transparent;color:#faf6ea;border-color:#b9c8bd}
+.btn-ghost-light{background:transparent;color:#faf6ea;border-color:#b9c8bd}
+.btn-ghost-light:hover{background:rgba(255,255,255,.1)}
+.flow[data-real] .finder{display:none}
+.flow-sub.flow-err{color:#ffd9cc}
+@media (max-width:820px){.flow-title{font-size:40px}.flow-pick .btn{min-width:0;flex:1 1 220px}}

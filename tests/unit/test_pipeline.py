@@ -1,0 +1,146 @@
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+for p in (ROOT / "packages" / "recognition", ROOT / "packages" / "fingering-engine", ROOT / "lab"):
+    if str(p) not in sys.path:
+        sys.path.insert(0, str(p))
+
+import numpy as np
+import pipeline
+
+PROFILE = {"R": {"max": 12, "comfortable": 9}, "L": {"max": 12, "comfortable": 9}}
+
+
+def note(i, x, pitch, staff=0, conf=1.0, y=100.0, onset=None):
+    return dict(id=f"p0n{i}", x=x, y=y, staff=staff, pitch=pitch, onset=onset, duration=None,
+                voice=1, confidence=conf, uncertain=pitch is None or conf < 0.9)
+
+
+def score(notes, staves=((0, "R"), (1, "L"))):
+    return dict(id="abc", title="t", warnings=[], pages=[dict(
+        index=0, image="/api/pages/abc/0.png", width=100, height=100, method="vector",
+        staves=[dict(index=i, top=0.0, bottom=10.0, hand=h) for i, h in staves], notes=notes)])
+
+
+def fake_pages(_path):
+    gray = np.full((200, 300), 255, np.uint8)
+    raw = [dict(staff=0, x=10.0, y=50.0, gap=12.0, pitch=60),
+           dict(staff=0, x=12.0, y=44.0, gap=12.0, pitch=64),   # gleichzeitig (dx < 0,6 gap)
+           dict(staff=0, x=60.0, y=40.0, gap=12.0, pitch=None),  # unbekannt
+           dict(staff=1, x=10.0, y=150.0, gap=12.0, pitch=48, confidence=0.5),
+           dict(staff=2, x=20.0, y=190.0, gap=12.0, pitch=55)]
+    yield dict(gray=gray, notes=raw, staves=[(50.0, 12.0), (150.0, 12.0), (190.0, 12.0)],
+               method="vector", hint=None)
+
+
+class RecognizeTest(unittest.TestCase):
+    def run_recognize(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(pipeline, "_read_pages", fake_pages):
+            s = pipeline.recognize(Path(d) / "Stück.pdf", Path(d) / "out", "abc123")
+            self.assertTrue((Path(d) / "out" / "0.png").is_file())
+        return s
+
+    def test_structure(self):
+        s = self.run_recognize()
+        self.assertEqual(s["id"], "abc123")
+        self.assertEqual(s["title"], "Stück")
+        pg = s["pages"][0]
+        self.assertEqual(pg["image"], "/api/pages/abc123/0.png")
+        self.assertEqual((pg["width"], pg["height"]), (300, 200))
+        self.assertEqual([x["hand"] for x in pg["staves"]], ["R", "L", "R"])
+        self.assertEqual(pg["staves"][0]["top"], 26.0)
+        self.assertNotIn("gap", pg["staves"][0])
+        self.assertEqual([n["id"] for n in pg["notes"]], ["p0n0", "p0n1", "p0n2", "p0n3", "p0n4"])
+        self.assertTrue(all(n["voice"] == 1 and n["duration"] is None for n in pg["notes"]))
+
+    def test_uncertain_rule(self):
+        n = self.run_recognize()["pages"][0]["notes"]
+        self.assertFalse(n[0]["uncertain"])
+        self.assertIsNone(n[2]["pitch"])
+        self.assertTrue(n[2]["uncertain"])
+        self.assertTrue(n[3]["uncertain"])  # confidence 0.5
+
+    def test_onset_estimation(self):
+        s = self.run_recognize()
+        n = s["pages"][0]["notes"]
+        self.assertEqual(n[0]["onset"], n[1]["onset"])
+        self.assertEqual(n[2]["onset"], n[0]["onset"] + 1)
+        self.assertEqual(n[3]["onset"], 0)  # linke Hand zaehlt eigen
+        self.assertEqual(n[4]["onset"], 2)  # zweites rechtes System setzt fort
+        self.assertTrue(any("geschätzt" in w or "geschaetzt" in w for w in s["warnings"]))
+
+    def test_missing_models(self):
+        with mock.patch.object(pipeline, "HEAD_MODEL", Path("/nicht/da.npz")):
+            with self.assertRaises(pipeline.RecognitionError):
+                pipeline._require_models()
+
+    def test_missing_file(self):
+        with self.assertRaises(pipeline.RecognitionError):
+            list(pipeline._read_pages(Path("/gibt/es/nicht.pdf")))
+
+
+class FingeringTest(unittest.TestCase):
+    def test_c_major(self):
+        ns = [note(i, 10 + 20 * i, p, onset=i) for i, p in enumerate([60, 62, 64, 65, 67])]
+        out = pipeline.fingering(score(ns), PROFILE)
+        self.assertEqual(set(out), {n["id"] for n in ns})
+        self.assertTrue(all(o["finger"] in (1, 2, 3, 4, 5) and o["issue"] is None for o in out.values()))
+
+    def test_span(self):
+        ns = [note(0, 10, 60, onset=0), note(1, 10, 76, onset=0)]
+        out = pipeline.fingering(score(ns), PROFILE)
+        for k in ("p0n0", "p0n1"):
+            self.assertIsNone(out[k]["finger"])
+            self.assertEqual(out[k]["issue"], "span")
+            self.assertEqual(out[k]["reason"], "Griff zu weit für dein Handprofil")
+
+    def test_count(self):
+        ns = [note(i, 10, 60 + i, onset=0) for i in range(6)]
+        out = pipeline.fingering(score(ns), PROFILE)
+        self.assertTrue(all(o["issue"] == "count" and o["finger"] is None for o in out.values()))
+        self.assertEqual(out["p0n0"]["reason"], "Mehr als fünf Töne gleichzeitig")
+
+    def test_uncertain_null(self):
+        ns = [note(0, 10, 60, onset=0), note(1, 30, 62, conf=0.5, onset=1), note(2, 50, None, onset=2)]
+        out = pipeline.fingering(score(ns), PROFILE)
+        self.assertIsNotNone(out["p0n0"]["finger"])
+        for k in ("p0n1", "p0n2"):
+            self.assertEqual(out[k], dict(finger=None, issue=None, reason="Erkennung unsicher"))
+
+    def test_duplicate_pitch_and_left_hand(self):
+        ns = [note(0, 10, 60, onset=0), note(1, 10, 60, onset=0),
+              note(2, 10, 40, staff=1, onset=0), note(3, 30, 43, staff=1, onset=1)]
+        out = pipeline.fingering(score(ns), PROFILE)
+        self.assertEqual(out["p0n0"]["finger"], out["p0n1"]["finger"])
+        self.assertIsNotNone(out["p0n2"]["finger"])
+        self.assertIsNotNone(out["p0n3"]["finger"])
+
+    def test_minimal_mode(self):
+        ns = [note(i, 10 + 20 * i, 60 + i, onset=i) for i in range(4)]
+        out = pipeline.fingering(score(ns), PROFILE, "minimal")
+        self.assertEqual(set(out), {n["id"] for n in ns})
+
+
+class CorrectionsTest(unittest.TestCase):
+    def test_apply(self):
+        ns = [note(0, 10, 60, conf=0.4), note(1, 30, 62), note(2, 50, None)]
+        s = score(ns)
+        new = pipeline.apply_corrections(s, {"p0n0": {"pitch": 61}, "p0n1": {"deleted": True},
+                                             "p0n2": {"pitch": 64}})
+        got = new["pages"][0]["notes"]
+        self.assertEqual([n["id"] for n in got], ["p0n0", "p0n2"])
+        self.assertEqual((got[0]["pitch"], got[0]["confidence"], got[0]["uncertain"]), (61, 1.0, False))
+        self.assertFalse(got[1]["uncertain"])
+        self.assertEqual(len(s["pages"][0]["notes"]), 3)  # Original unveraendert
+
+    def test_invalid_pitch(self):
+        with self.assertRaises(ValueError):
+            pipeline.apply_corrections(score([note(0, 1, 60)]), {"p0n0": {"pitch": 200}})
+
+
+if __name__ == "__main__":
+    unittest.main()

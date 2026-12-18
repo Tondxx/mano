@@ -156,6 +156,11 @@ var d=document.documentElement;d.className+=' js'+(r==='1'?' rm':'');})();
         <div class="system-box" id="sys2" data-n="2"><img class="system" alt="Notensystem 2 von 2, Morgenlied" src="assets/system2-wenige.svg">
           <div class="reach" id="reach"><svg viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true"><path d="M3 4 V54 Q3 58 7 58 H93 Q97 58 97 54 V4" pathLength="1"/></svg><span class="reach-tag">Weiter Griff: lass dir Zeit</span></div>
         </div>
+        <div class="real-page" id="real-page" hidden>
+          <img id="real-img" class="real-img" alt="">
+          <svg id="real-svg" class="real-svg" aria-hidden="true"></svg>
+          <div id="real-marks" class="real-marks"></div>
+        </div>
       </article>
     </main>
 
@@ -173,6 +178,10 @@ var d=document.documentElement;d.className+=' js'+(r==='1'?' rm':'');})();
       <div class="toggle-row"><span id="t-r">Rechte Hand</span><button type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="t-r"><i></i></button></div>
       <div class="toggle-row"><span id="t-l">Linke Hand</span><button type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="t-l"><i></i></button></div>
       <p class="hint" id="hint">Fingersätze sind Vorschläge. Du kannst jederzeit anders greifen.</p>
+      <div class="notes-info" id="notes-info" hidden>
+        <p class="lbl" id="lbl-hinweise">Hinweise</p>
+        <ul id="notes-list" class="notes-list" aria-labelledby="lbl-hinweise"></ul>
+      </div>
 
       <hr>
       <h3 class="hp-title" id="hp"><svg class="ic ic-lg"><use href="#i-hand"/></svg>Handprofil</h3>
@@ -220,9 +229,15 @@ var d=document.documentElement;d.className+=' js'+(r==='1'?' rm':'');})();
       </div>
       <div class="flash" id="flash" aria-hidden="true"></div>
     </div>
+    <div class="flow-pick" id="flow-pick" hidden>
+      <button type="button" class="btn btn-light" id="pick-cam"><svg class="ic"><use href="#i-camera"/></svg>Foto aufnehmen</button>
+      <button type="button" class="btn btn-ghost-light" id="pick-file"><svg class="ic"><use href="#i-upload"/></svg>Datei wählen</button>
+    </div>
+    <input type="file" id="in-cam" accept="image/jpeg,image/png" capture="environment" hidden>
+    <input type="file" id="in-file" accept="application/pdf,image/jpeg,image/png" hidden>
     <button type="button" class="btn btn-light flow-cta" id="flow-cta">Foto aufnehmen</button>
   </div>
-  <p class="demo-note"><svg class="ic"><use href="#i-shield"/></svg>Vorschau mit Beispielnoten. Es wird keine Kamera benutzt und nichts hochgeladen.</p>
+  <p class="demo-note" id="demo-note"><svg class="ic"><use href="#i-shield"/></svg><span id="demo-note-t">Vorschau mit Beispielnoten. Es wird keine Kamera benutzt und nichts hochgeladen.</span></p>
 </div>
 
 <!-- ===================== FRAGLICHE NOTE ===================== -->
@@ -230,7 +245,7 @@ var d=document.documentElement;d.className+=' js'+(r==='1'?' rm':'');})();
   <div class="modal-back" data-close></div>
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="mn-title">
     <h2 id="mn-title">Stimmt die Note?</h2>
-    <p class="modal-text">Ich bin bei dieser Note nicht ganz sicher. Passt sie so?</p>
+    <p class="modal-text" id="mn-text">Ich bin bei dieser Note nicht ganz sicher. Passt sie so?</p>
     <div class="stepper">
       <button type="button" class="icon-btn big" id="n-up" aria-label="Note höher"><svg class="ic"><use href="#i-chev" transform="rotate(180 12 12)"/></svg></button>
       <output class="note-val" id="n-val" aria-live="polite">E</output>
@@ -238,6 +253,7 @@ var d=document.documentElement;d.className+=' js'+(r==='1'?' rm':'');})();
     </div>
     <div class="modal-actions">
       <button type="button" class="btn btn-outline" data-close>Abbrechen</button>
+      <button type="button" class="btn btn-outline" id="n-del" hidden>Keine Note</button>
       <button type="button" class="btn btn-primary" id="n-ok">Übernehmen</button>
     </div>
   </div>
