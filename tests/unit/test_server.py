@@ -152,6 +152,35 @@ class ServerTest(unittest.TestCase):
         s, _ = self.jreq("POST", "/api/fingering", {"id": score["id"], "mode": "x", "profile": {}})
         self.assertEqual(s, 400)
 
+    def test_delete(self):
+        _, score = self.upload()
+        sid = score["id"]
+        self.assertEqual(self.jreq("DELETE", "/api/scores/" + sid), (200, {"ok": True}))
+        self.assertFalse((Path(self.tmp) / sid).exists())
+        self.assertEqual(self.jreq("GET", "/api/scores/" + sid)[0], 404)
+        self.assertEqual(self.jreq("DELETE", "/api/scores/" + sid)[0], 404)
+        self.assertEqual(self.jreq("DELETE", "/api/scores/aaaaaaaaaaaa")[0], 404)
+        for bad in ("..", "%2e%2e", "AAAAAAAAAAAA", "aaaaaaaaaaa", "aaaaaaaaaaaaa", "..%2f..%2fx", "zzzzzzzzzzzz"):
+            s, e = self.jreq("DELETE", "/api/scores/" + bad)
+            self.assertIn(s, (400, 404), bad)
+            self.assertIn("error", e)
+        self.assertTrue(Path(self.tmp).is_dir())
+
+    def test_rename(self):
+        _, score = self.upload()
+        sid = score["id"]
+        s, e = self.jreq("PATCH", "/api/scores/" + sid, {"title": "  Neuer Titel "})
+        self.assertEqual((s, e), (200, {"id": sid, "title": "Neuer Titel", "pages": 1}))
+        self.assertEqual(self.jreq("GET", "/api/scores/" + sid)[1]["title"], "Neuer Titel")
+        self.assertIn({"id": sid, "title": "Neuer Titel", "pages": 1}, self.jreq("GET", "/api/scores")[1])
+        self.assertEqual(self.jreq("PATCH", "/api/scores/" + sid, {"title": "x" * 80})[0], 200)
+        for bad in ({"title": ""}, {"title": "   "}, {"title": "x" * 81}, {"title": 5}, {}):
+            s, e = self.jreq("PATCH", "/api/scores/" + sid, bad)
+            self.assertEqual(s, 400, bad)
+            self.assertIn("error", e)
+        self.assertEqual(self.jreq("PATCH", "/api/scores/aaaaaaaaaaaa", {"title": "a"})[0], 404)
+        self.assertEqual(self.jreq("PATCH", "/api/scores/..", {"title": "a"})[0], 404)
+
     def test_errors(self):
         s, e = self.upload(b"GIF89a....", "a.gif")
         self.assertEqual(s, 415)

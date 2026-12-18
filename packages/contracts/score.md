@@ -47,6 +47,8 @@ Ausgabe: `{ "<note id>": { "finger": 1..5 | null, "issue": null | "span" | "coun
 - GET  /api/scores      Liste [{id, title, pages}] gespeicherter Stücke
 - GET  /api/scores/<id> Score inkl. gespeicherter Korrekturen
 - PUT  /api/scores/<id>/notes/<note id>  Body {"pitch": 65} oder {"deleted": true}. Antwort: aktualisierte Note.
+- DELETE /api/scores/<id>  Stück samt Ablage löschen. Antwort {"ok": true}.
+- PATCH  /api/scores/<id>  Body {"title": "..."} (1–80 Zeichen). Antwort: Listeneintrag {id, title, pages}.
 - POST /api/fingering   Body {"id": "<score id>", "profile": {...}, "mode": "all"}. Antwort: Fingersatz-Ausgabe.
 Fehler: HTTP 4xx/5xx mit {"error": "<deutscher Text>"}.
 Ablage: .local/mano/<id>/ (score.json, Seiten-PNGs, Original). Keine externen Dienste.

@@ -134,6 +134,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self): self.handle_any("GET")
     def do_POST(self): self.handle_any("POST")
     def do_PUT(self): self.handle_any("PUT")
+    def do_DELETE(self): self.handle_any("DELETE")
+    def do_PATCH(self): self.handle_any("PATCH")
 
     # --- statisch ---
     def static(self, path):
@@ -205,6 +207,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(self.corrected(parts[1])[3])
         if method == "PUT" and len(parts) == 4 and parts[0] == "scores" and parts[2] == "notes":
             return self.put_note(parts[1], parts[3])
+        if method == "DELETE" and len(parts) == 2 and parts[0] == "scores":
+            return self.delete_score(parts[1])
+        if method == "PATCH" and len(parts) == 2 and parts[0] == "scores":
+            return self.rename_score(parts[1])
         if method == "POST" and parts == ["fingering"]:
             return self.fingering()
         raise ApiError(404, "Diese Adresse gibt es nicht.")
@@ -281,6 +287,29 @@ class Handler(BaseHTTPRequestHandler):
                 if n["id"] == nid:
                     return self.send_json(n)
         self.send_json({"id": nid, "deleted": True})
+
+    def delete_score(self, sid):
+        import shutil
+        st = self.store
+        with st.lock:
+            d = st.dir(sid)  # prüft id (12 Hex) und Existenz
+            if d.resolve().parent != st.base.resolve():
+                raise ApiError(404, "Dieses Stück wurde nicht gefunden.")
+            shutil.rmtree(d)
+        self.send_json({"ok": True})
+
+    def rename_score(self, sid):
+        body = self.json_body()
+        title = body.get("title")
+        if not isinstance(title, str) or not (1 <= len(title.strip()) <= 80):
+            raise ApiError(400, "Der Titel muss 1 bis 80 Zeichen lang sein.")
+        title = title.strip()
+        st = self.store
+        with st.lock:
+            d, score = self.load_score(sid)
+            score["title"] = title
+            st.write(d, "score.json", score)
+        self.send_json({"id": score["id"], "title": title, "pages": len(score.get("pages", []))})
 
     def fingering(self):
         body = self.json_body()
