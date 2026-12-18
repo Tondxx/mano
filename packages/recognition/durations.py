@@ -281,6 +281,39 @@ def _vector_primitives(page, staffs):
     return stems, beams
 
 
+def _clean_bars(bars_pt, hg, staffs):
+    """Taktstrich-Kandidaten (je System x in Punkten): Rechtecke, die am Rand eines Notenkopfs ansetzen,
+    sind Haelse von Systemlaenge und keine Taktstriche; Systemanfangsstrich weg, Doppelstriche vereinen."""
+    out = {}
+    for i, (c, g, l, r) in enumerate(staffs):
+        attach = [h["x"] + 1.18 * h["size"] for h in hg if h["staff"] == i] + \
+                 [h["x"] for h in hg if h["staff"] == i]
+        merged = []
+        for b in bars_pt.get(i, []):
+            if b - l < 2.0 * g:
+                continue
+            if any(abs(b - a) < 0.3 * g for a in attach):
+                continue
+            if not merged or b - merged[-1] > 1.2 * g:
+                merged.append(b)
+        out[i] = merged
+    return out
+
+
+def _drop_repeat_dots(dots, bars_pt, staffs):
+    """Wiederholungszeichen: zwei Punkte uebereinander (Abstand eine Linie) neben einem Taktstrich oder am
+    Systemanfang sind keine Verlaengerungspunkte."""
+    keep = []
+    for x, y in dots:
+        si = min(range(len(staffs)), key=lambda j: abs(y - staffs[j][0]))
+        g = staffs[si][1]
+        pair = any(abs(x2 - x) < 0.1 * g and 0.8 * g < abs(y2 - y) < 1.2 * g for x2, y2 in dots)
+        near = any(abs(b - x) < 1.8 * g for b in bars_pt.get(si, [])) or abs(x - staffs[si][2]) < 3.5 * g
+        if not (pair and near):
+            keep.append((x, y))
+    return keep
+
+
 def _vector_events(page, heads, staves, scale):
     import vector_score
     layout, _paths = vector_score.layout(page)
@@ -298,14 +331,7 @@ def _vector_events(page, heads, staves, scale):
         if not bars:
             bars = sorted({round((q.x0 + q.x1) / 2, 1) for q in paths if q.width < .32 * g and
                            q.y0 <= c - 1.9 * g and q.y1 >= c + 1.9 * g})
-        # Doppelstriche zusammenfassen
-        merged = []
-        for b in bars:
-            if b - l < 2.0 * g:
-                continue  # Systemanfangsstrich
-            if not merged or b - merged[-1] > 1.2 * g:
-                merged.append(b)
-        bars_pt[i] = merged
+        bars_pt[i] = bars
     # Glyphen sortieren
     hg, rest_g, dot_g, flag_g, acc_g, dig_g, ts_g, clef_g = [], [], [], [], [], [], [], []
     for x, y, name, size in glyph_list:
@@ -327,6 +353,8 @@ def _vector_events(page, heads, staves, scale):
             ts_g.append((x, y, name, si))
         elif name in _DIGITS and abs(size - g) < 0.35 * g:
             dig_g.append((x, y, _DIGITS[name], si, size))
+    bars_pt = _clean_bars(bars_pt, hg, staffs)
+    dot_g = _drop_repeat_dots(dot_g, bars_pt, staffs)
     # Taktart
     ts = None
     for x, y, name, si in sorted(ts_g):

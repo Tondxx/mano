@@ -120,7 +120,31 @@ Nie schlechter. Messskript: .local/arbeit/einbau/pitch_new.py.
 
 | Quelle | Noten | mit onset | Takte unsicher | Fingersatz-Issues | Laufzeit |
 |---|---|---|---|---|---|
-| melodie.pdf (Vektorweg, 1 Seite) | 254 | 168 (66 %) | 22 | 0 | annotate 0,05 s, gesamt 0,2 s |
+| melodie.pdf (Vektorweg, 1 Seite) | 254 | 236 (93 %; vor Vektorfix 168 = 66 %) | 2 (vorher 22) | 0 | annotate 0,04 s, gesamt 0,2 s |
 | 2b/foto.jpg (Raster, 1 Seite) | 254 | 233 (92 %) | 3 | 0 | annotate 0,37 s, gesamt 1,3 s |
 
-Erste Zeile melodie (rechte Hand): E5-D5-C5-H4 (Viertel, Finger 5-4-3-2), dann Achtel A4-C5-H4-D5 (Finger 1-3-2-5) und Viertel C5-G4 (4, 1), danach G5-F5-E5-C5. Der gedruckte Finger 5 auf E5 stimmt, der Lauf 5-4-3-2-1 ist natürlich. Der vierte Takt (H-A-Fis-G) hat laut Summe 18 statt 16 Sechzehntel (Vektorweg: vermutlich Vorschlag oder Ornament) und bekommt deshalb keinen Fingersatz.
+Erste Zeile melodie (rechte Hand): E5-D5-C5-H4 (Viertel, Finger 5-4-3-2), dann Achtel A4-C5-H4-D5 (Finger 1-3-2-5) und Viertel C5-G4 (4, 1), danach G5-F5-E5-C5. Der gedruckte Finger 5 auf E5 stimmt, der Lauf 5-4-3-2-1 ist natürlich. Der vierte Takt (H-A-Fis-G, Viertelpause vor dem Wiederholungszeichen) ist nach dem Vektorfix (Abschnitt unten) sicher.
+
+## Vektorweg: Korrekturen an melodie.pdf (Auftrag Vektorweg)
+
+Ausgangslage: melodie.pdf (Schumann Op. 68 Nr. 1) hatte nur 66 % Noten mit Einsatz, obwohl es der sauberste Eingang ist (Foto-Simulation 92 %). Zwei Ursachen, beide in durations.py:
+
+1. **Hälse als Taktstriche.** Die Taktstrich-Suche nimmt schmale Rechtecke mit Systemhöhe. Hälse von Achteln in der linken Hand reichen genau von der obersten Linie über vier Linienabstände und erfüllten dieselbe Bedingung (Breite 0,3 statt 0,9 Punkte). Die linke Hand bekam 9 statt 4 Taktstriche, die Takte zerfielen in Stücke mit Summen 2, 4, 6, 8. Fix `_clean_bars`: ein Kandidat, der am Rand eines Notenkopfs ansetzt (0,3 Linienabstände), ist ein Hals. Dasselbe fing nebenbei Takte in 691 und 650 (dort 6 unsichere Takte weniger).
+2. **Wiederholungszeichen als Verlängerungspunkte.** Die zwei Punkte des Wiederholungszeichens sind Glyphen `dots.dot` und wurden der Viertelpause davor zugeschlagen (Pause 6 statt 4, Takt 18 statt 16). Fix `_drop_repeat_dots`: zwei Punkte übereinander (Abstand eine Linie) neben einem Taktstrich oder am Systemanfang sind keine Dauerpunkte; ein einzelner Punkt neben dem Taktstrich bleibt.
+
+Regressionstests: `VectorHelpers` in tests/unit/test_durations.py (ohne PDF, Hilfsfunktionen mit Punktkoordinaten). Ähnliche Stellen geprüft: Doppelstrichvereinigung und Systemanfangsstrich laufen jetzt in derselben Funktion; die Rasterwege nutzen keinen dieser Codepfade und sind unverändert (Messung gleich vorher/nachher).
+
+| Vektorweg (Messskript .local/arbeit/vektor/meas.py) | vorher | nachher |
+|---|---|---|
+| melodie: Noten mit onset | 168 von 254 (66 %) | 236 von 254 (93 %) |
+| melodie: Takte unsicher | 25 von 55 (inkl. Fehltakte) | 2 von 40 |
+| 691 onset / unsichere Takte | 285 von 316 / 9 | 301 von 316 / 5 |
+| 650 onset / unsichere Takte | 199 von 212 / 6 | 212 von 212 / 0 |
+| 687, 39, 214, 218, 202, 203, 5 | unverändert | unverändert |
+| als sicher gemeldet, (Tonhöhe, Dauer) gegen MIDI (Prüf- und Entwicklungstitel) | z. B. 691: 266 von 272, 650: 199 von 199 | 691: 282 von 288, 650: 212 von 212 |
+
+Die als sicher gemeldeten, nicht MIDI-gleichen Noten bleiben dieselben (691: 6 wie zuvor, nicht untersucht; 39 und 214 wie zuvor: MIDI fasst Bindungen zusammen, 8va); es kamen keine falsch-sicheren hinzu. Rasterweg Prüf- und Entwicklungstitel (evalr, Scan und Foto): alle Zahlen identisch (zum Beispiel 691 Foto sicher 231 von 231, 5 Foto sicher 109 davon 103 richtig wie bisher).
+
+**Verbleibende unsichere Takte in melodie (2 von 40)**: System 2 Takt 4 und System 6 Takt 4 (je Takt 8 der rechten Hand, Takt 12 und 20 im Stück). Obere Stimme dotted Viertel plus Achtel (8), untere Stimme zwei Vierergruppen Achtel (16): die obere Stimme beginnt mit einer im Notenbild nicht gedruckten Pause (LilyPond-Platzhalter) über 8. Das ist die bekannte Grenze "unsichtbare Pausen": nicht geraten, Takt bleibt unsicher (Einsätze None, kein Fingersatz). Die Foto-Simulation hat dort 3 unsichere Takte.
+
+Nicht behandelt: 804 (32 % mit Einsatz, 192 von 268 Takten unsicher) bleibt wie zuvor; die Ursache ist nicht untersucht (die Taktstrichfehler sind es nur zu einem kleinen Teil: 196 auf 192 unsichere Takte).

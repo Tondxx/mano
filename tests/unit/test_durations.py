@@ -292,5 +292,32 @@ class RasterPitch(unittest.TestCase):
         self.assertEqual(self.pitches(img, [h]), [60])
 
 
+
+
+class VectorHelpers(unittest.TestCase):
+    """Vektorweg: Hilfsfunktionen ohne PDF (Punktkoordinaten wie im Vektorweg, g = 5)."""
+    STAFFS = [(100.0, 5.0, 20.0, 500.0)]
+
+    def test_stem_of_staff_length_is_not_a_barline(self):
+        # Kandidaten bei 200 (echter Taktstrich) und 300 (Hals, setzt am Kopf an, Laenge ~ Systemhoehe)
+        hg = [dict(x=290.0, size=5.0, staff=0)]  # rechter Kopfrand 290 + 5.9 = 295.9, Hals bei ~295
+        got = durations._clean_bars({0: [200.0, 295.5, 400.0]}, hg, self.STAFFS)
+        self.assertEqual(got[0], [200.0, 400.0])
+
+    def test_barline_between_notes_stays_and_double_bar_merges(self):
+        hg = [dict(x=100.0, size=5.0, staff=0), dict(x=230.0, size=5.0, staff=0)]
+        got = durations._clean_bars({0: [20.5, 180.0, 183.0]}, hg, self.STAFFS)
+        self.assertEqual(got[0], [180.0])  # Systemanfangsstrich weg, Doppelstrich eins
+
+    def test_repeat_dots_are_not_duration_dots(self):
+        dots = [(195.0, 97.5), (195.0, 102.5), (150.0, 97.5)]
+        got = durations._drop_repeat_dots(dots, {0: [200.0]}, self.STAFFS)
+        self.assertEqual(got, [(150.0, 97.5)])  # einzelner Punkt hinter Note bleibt
+
+    def test_single_dot_next_to_barline_stays(self):
+        got = durations._drop_repeat_dots([(195.0, 97.5)], {0: [200.0]}, self.STAFFS)
+        self.assertEqual(got, [(195.0, 97.5)])
+
+
 if __name__ == "__main__":
     unittest.main()
