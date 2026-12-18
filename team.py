@@ -16,6 +16,21 @@ AREAS = {"design": ("apps/web", "packages/design-system", "packages/score-render
 ROLES = list(AREAS)
 MODELS={"luna":("gpt-6-luna","low"),"sol":("gpt-6.2-sol","medium"),"astra":("gpt-6.3-astra","medium")}
 DEFAULT_MODEL="sol"
+LANES=3  # gleichzeitige Desktop-Aufträge für dev
+
+def desktop_mode(role):
+    return role=="dev" and (LOCAL/"desktop").exists()
+
+def task_file(box,j):
+    """Auftragsdatei: neu auftrag-<id>.md, alt auftrag.md (Altbestand)."""
+    new=box/f"auftrag-{j['id']}.md"
+    return new if new.exists() else box/"auftrag.md"
+
+def sync_worktree(p,branch,base):
+    """Arbeitsbereich sauber auf base setzen. Frühere Ergebnisse bleiben über ihren Commit-Hash im Auftrag erhalten."""
+    clean(p,branch)
+    if git("rev-parse","HEAD",cwd=p)!=base:
+        git("reset","--hard",base,cwd=p)
 
 def enabled(role):
     return role != "qa" or (LOCAL/"google-active").is_file()
@@ -213,26 +228,32 @@ def process(c,i,provider):
         j=job(c,i)
         check(j["state"]=="offen" and ready(c,j),"Noch nicht bereit")
         check(min(remaining(c,role))>0,"Lokales Budget ausgeschöpft")
-        check(not c.execute("SELECT 1 FROM jobs WHERE role=? AND state IN ('läuft','Prüfung','Desktop')",(role,)).fetchone(),
-              "Rolle belegt")
+        multi=desktop_mode(role) and provider is generate
+        if multi:
+            check(c.execute("SELECT count(*) FROM jobs WHERE role=? AND state IN ('läuft','Desktop')",(role,)).fetchone()[0]<LANES,
+                  "Alle Desktop-Plätze belegt")
+        else:
+            check(not c.execute("SELECT 1 FROM jobs WHERE role=? AND state IN ('läuft','Prüfung','Desktop')",(role,)).fetchone(),
+                  "Rolle belegt")
         clean(p,"team/"+role)
         base=git("rev-parse","main")
         check(git("rev-parse","HEAD")==base,"Aus main starten")
+        if multi: sync_worktree(p,"team/"+role,base)
         git("merge","--ff-only",base,cwd=p)
         check(git("rev-parse","HEAD",cwd=p)==base,"Offene Commits prüfen")
         prompt=context(j,base)
-        desktop=role=="dev" and provider is generate and (LOCAL/"desktop").exists()
+        desktop=multi
         if desktop:
             box=p/".local"
             box.mkdir(exist_ok=True)
             check(box.resolve()==box.absolute(),"Übergabeordner prüfen")
-            check(not (box/"auftrag.md").exists(),"Alten Auftrag prüfen")
+            check(not (box/f"auftrag-{i}.md").exists(),"Alten Auftrag prüfen")
             target=f"antwort-{i}-{time.time_ns()}.json"
             staged=box/(target+".tmp")
             with staged.open("x",encoding="utf8") as f:
                 f.write(f"Auftrag {i}. Schreibe ausschließlich .local/{target} mit dem JSON-Ergebnis. "
                         "Keine weiteren Dateien ändern. Keine Befehle ausführen.\n"+prompt.replace("Keine Tools. ","",1))
-            staged.rename(box/"auftrag.md")
+            staged.rename(box/f"auftrag-{i}.md")
             c.execute("UPDATE jobs SET state='Desktop',base=?,note=? WHERE id=?",(base,target,i))
         else:
             c.execute("UPDATE jobs SET state='läuft',base=?,note='' WHERE id=?",(base,i))
@@ -246,17 +267,20 @@ def process(c,i,provider):
     else:
         finish(c,i,lambda:provider(role,prompt))
 
-def collect(c):
+def collect(c,job_id=None):
     box=tree("dev")/".local"
     with c:
         c.execute("BEGIN IMMEDIATE")
-        j=c.execute("SELECT * FROM jobs WHERE role='dev' AND state='Desktop'").fetchone()
+        if job_id is None:
+            j=c.execute("SELECT * FROM jobs WHERE role='dev' AND state='Desktop' ORDER BY id").fetchone()
+        else:
+            j=c.execute("SELECT * FROM jobs WHERE id=? AND role='dev' AND state='Desktop'",(job_id,)).fetchone()
         check(j,"Kein Desktop-Auftrag")
         answer=box/j["note"]
         check(answer.is_file() and answer.resolve()==answer.absolute() and answer.stat().st_size<=1000000,
               "Noch keine gültige Antwort")
         data=json.loads(answer.read_text(encoding="utf-8-sig"))
-        (box/"auftrag.md").rename(box/(j["note"]+".md"))
+        task_file(box,j).rename(box/(j["note"]+".md"))
         c.execute("UPDATE jobs SET state='läuft',note='' WHERE id=?",(j["id"],))
     finish(c,j["id"],lambda:data)
     print(j["id"],"Prüfung")
@@ -269,6 +293,7 @@ def finish(c,i,get_answer):
         answer=get_answer()
         names=json.loads(j["outputs"])
         check(isinstance(answer,dict) and set(answer)==set(names),"Antwort entspricht nicht den Zielpfaden")
+        if desktop_mode(role): sync_worktree(p,"team/"+role,base)
         clean(p,"team/"+role)
         check(git("rev-parse","HEAD",cwd=p)==base,"Branch während Auftrag geändert")
         for n in names:
@@ -297,34 +322,37 @@ def finish(c,i,get_answer):
         raise
 
 def await_desktop(timeout=900,interval=2):
-    """Wait for a complete response. Never approve, retry or start a model here."""
+    """Wait for complete responses of all Desktop jobs. Never approve, retry or start a model here."""
     deadline=time.monotonic()+timeout
     with closing(db()) as c:
-        j=c.execute("SELECT * FROM jobs WHERE role='dev' AND state='Desktop'").fetchone()
-        if not j: return
-        response=tree("dev")/".local"/j["note"]
         while time.monotonic()<deadline:
-            if job(c,j["id"])["state"]!="Desktop": return
-            if response.is_file() and not response.is_symlink():
-                check(response.stat().st_size<=1000000,"Antwort zu groß")
-                try:
-                    json.loads(response.read_text(encoding="utf-8-sig"))
-                except (ValueError,PermissionError):
-                    pass
-                else:
-                    collect(c)
-                    return
+            open_jobs=c.execute("SELECT * FROM jobs WHERE role='dev' AND state='Desktop' ORDER BY id").fetchall()
+            if not open_jobs: return
+            for j in open_jobs:
+                response=tree("dev")/".local"/j["note"]
+                if response.is_file() and not response.is_symlink():
+                    check(response.stat().st_size<=1000000,"Antwort zu groß")
+                    try:
+                        json.loads(response.read_text(encoding="utf-8-sig"))
+                    except (ValueError,PermissionError):
+                        continue
+                    try:
+                        collect(c,j["id"])
+                    except (ValueError,OSError) as exc:
+                        print(j["id"],"Übernahme fehlgeschlagen:",str(exc)[:120],flush=True)
             time.sleep(interval)
-        print("Desktop-Antwort ausstehend. Auftrag bleibt erhalten. python team.py receive")
+        print("Desktop-Antwort ausstehend. Aufträge bleiben erhalten. python team.py receive")
 
 def dispatch(provider=generate):
     c=db()
     queue={}
     for j in c.execute("SELECT * FROM jobs WHERE state='offen' ORDER BY id"):
-        if enabled(j["role"]) and ready(c,j): queue.setdefault(j["role"],j["id"])
+        if enabled(j["role"]) and ready(c,j):
+            lane=queue.setdefault(j["role"],[])
+            if not lane or (desktop_mode(j["role"]) and provider is generate and len(lane)<LANES): lane.append(j["id"])
     c.close()
-    with concurrent.futures.ThreadPoolExecutor(3) as pool:
-        futures={pool.submit(worker,i,provider):i for i in queue.values()}
+    with concurrent.futures.ThreadPoolExecutor(2+LANES) as pool:
+        futures={pool.submit(worker,i,provider):i for ids in queue.values() for i in ids}
         for f in concurrent.futures.as_completed(futures):
             i=futures[f]
             error=f.exception()
@@ -446,7 +474,7 @@ def main():
             check(j["state"] in ("offen","blockiert","Prüfung","Desktop"),"Kein archivierbarer Auftrag")
             if j["state"]=="Desktop":
                 box=tree("dev")/".local"
-                (box/"auftrag.md").rename(box/(j["note"]+".md"))
+                task_file(box,j).rename(box/(j["note"]+".md"))
             if j["state"]=="Prüfung":
                 p=tree(j["role"])
                 branch="team/"+j["role"]

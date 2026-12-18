@@ -1,21 +1,23 @@
-"""One local background command per Claude Dev assignment. No model calls."""
+"""One local background command per batch of Claude Dev assignments. No model calls."""
 import re
 import time
 from pathlib import Path
 
 
 def pending(folder):
-    task=folder/"auftrag.md"
-    if not task.is_file() or task.is_symlink():
-        return None
-    try:
-        body=task.read_text(encoding="utf-8-sig")
-        name=re.search(r"\.local/(antwort-\d+-\d+\.json)",body.splitlines()[0])[1]
-        if not body.rstrip().endswith("}") or (folder/name).exists():
-            return None
-        return name
-    except (OSError,ValueError,TypeError,KeyError,IndexError):
-        return None
+    """Alle bereiten, noch unbeantworteten Aufträge: auftrag-<id>.md oder alt auftrag.md."""
+    found=[]
+    for task in sorted(folder.glob("auftrag*.md")):
+        if not re.fullmatch(r"auftrag(-\d+)?\.md",task.name) or task.is_symlink() or not task.is_file():
+            continue
+        try:
+            body=task.read_text(encoding="utf-8-sig")
+            name=re.search(r"\.local/(antwort-\d+-\d+\.json)",body.splitlines()[0])[1]
+            if body.rstrip().endswith("}") and not (folder/name).exists():
+                found.append((task.name,name))
+        except (OSError,ValueError,TypeError,KeyError,IndexError):
+            continue
+    return found
 
 
 def listen(folder):
@@ -34,9 +36,14 @@ def listen(folder):
         stamp=folder/"inbox.ready"
         try:
             while True:
-                target=pending(folder)
-                if target:
-                    print("NOTEN_DEV bereit:",target,"– jetzt .local/auftrag.md bearbeiten.",flush=True)
+                found=pending(folder)
+                if found:
+                    time.sleep(3)  # weitere gleichzeitig angelegte Aufträge einsammeln
+                    found=pending(folder)
+                    print("NOTEN_DEV bereit:",len(found),"Auftrag/Aufträge.",flush=True)
+                    for task,target in found:
+                        print(f"  .local/{task} -> .local/{target}",flush=True)
+                    print("Jeden Auftrag mit einem eigenen Subagenten parallel bearbeiten.",flush=True)
                     return
                 stamp.touch()
                 time.sleep(2)
